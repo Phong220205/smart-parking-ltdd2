@@ -9,14 +9,19 @@
 //    api.js                 -> service REST (thong ke, lich su, tai khoan)
 //    constants.js           -> hang so dung chung
 //    utils.js               -> ham tien ich (format, tinh phi)
+//    theme.js               -> chu de giao dien Dark / Light (tu luu theo may)
 // ============================================================================
 
 import React, { useState, useCallback } from 'react';
-import { View, ScrollView, RefreshControl } from 'react-native';
+import { View, ScrollView, RefreshControl, StatusBar } from 'react-native';
 import { useParking } from './hooks/useParking';
-import { Header, TabBar, ParkingTab, HistoryTab, StatsTab, AccountTab, st } from './components/Tabs';
+import { Header, TabBar, ParkingTab, HistoryTab, StatsTab, AccountTab } from './components/Tabs';
+import { ThemeProvider, useTheme, useStyles } from './theme';
 
-export default function App() {
+// Component con de dung useTheme (Hook phai nam trong Provider)
+function Shell() {
+  const { t, isDark } = useTheme();
+  const s = useStyles(t);
   const [tab, setTab] = useState('parking');
   const [refreshing, setRefreshing] = useState(false);
 
@@ -29,17 +34,30 @@ export default function App() {
     setRefreshing(false);
   }, [p.refreshRemote, p.loadStats]);
 
-  const freeCount = Object.values(p.slots).filter((s) => !s.occupied).length;
+  const freeCount = Object.values(p.slots).filter((x) => !x.occupied).length;
 
   return (
-    <View style={st.root}>
+    <View style={s.root}>
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={t.headerBg}
+      />
       <Header online={p.online} gate={p.gate} freeCount={freeCount} myId={p.cfg.myId} />
 
       <TabBar tab={tab} onChange={setTab} />
 
       <ScrollView
-        style={st.body}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        style={s.body}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={t.accent}
+            colors={[t.accent]}
+            progressBackgroundColor={t.surface}
+          />
+        }
       >
         {tab === 'parking' && (
           <ParkingTab
@@ -74,5 +92,13 @@ export default function App() {
         <View style={{ height: 30 }} />
       </ScrollView>
     </View>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <Shell />
+    </ThemeProvider>
   );
 }

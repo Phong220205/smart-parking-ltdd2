@@ -17,6 +17,7 @@ const files = [
   "src/dialog.js",
   "src/hooks/useParking.js",
   "src/components/Tabs.js",
+  "src/theme.js",
 ];
 let failed = 0;
 

@@ -1,156 +1,221 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bãi Đỗ Xe Thông Minh – Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<style>
-  *{box-sizing:border-box}
-  body{font-family:Segoe UI,Arial,sans-serif;background:#f0f2f5;margin:0;padding:16px;color:#2c3e50}
-  h1{text-align:center;margin:6px 0 2px;font-size:24px}
-  .wrap{max-width:1150px;margin:auto}
-  .badge{display:inline-block;padding:4px 14px;border-radius:14px;color:#fff;font-weight:bold;font-size:13px}
-  .on{background:#2ecc71}.off{background:#e74c3c}
-  .tabs{display:flex;gap:6px;justify-content:center;margin:14px 0;flex-wrap:wrap}
-  .tabs button{padding:8px 18px;border:0;border-radius:20px;background:#dfe6e9;color:#2c3e50;font-weight:bold;cursor:pointer}
-  .tabs button.act{background:#0984e3;color:#fff}
-  .page{display:none}.page.act{display:block}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:14px 0}
-  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:12px 0}
-  .kpi{background:#fff;border-radius:12px;padding:14px;box-shadow:0 2px 6px rgba(0,0,0,.08)}
-  .kpi b{display:block;font-size:22px;color:#0984e3}
-  .kpi small{color:#7f8c8d;font-size:12px}
-  .slot{border-radius:12px;padding:16px;text-align:center;color:#fff;font-weight:bold;position:relative}
-  .slot small{display:block;font-weight:normal;font-size:12px;opacity:.9}
-  .slot .acts{margin-top:8px;display:flex;gap:4px;justify-content:center;flex-wrap:wrap}
-  .slot .acts button{padding:5px 9px;font-size:12px}
-  .free{background:#2ecc71}.busy{background:#e74c3c}.mine{background:#f1c40f;color:#333}.booked{background:#e67e22}
-  .row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;align-items:center}
-  button{padding:9px 15px;border:0;border-radius:8px;background:#0984e3;color:#fff;font-weight:bold;cursor:pointer;font-size:14px}
-  button:hover{filter:brightness(1.1)}
-  button.gray{background:#7f8c8d}button.red{background:#d63031}button.green{background:#00b894}button.orange{background:#e17055}
-  input,select{padding:8px;border-radius:8px;border:1px solid #b2bec3;font-size:14px}
-  .card{background:#fff;border-radius:12px;padding:14px;margin-top:12px;box-shadow:0 2px 6px rgba(0,0,0,.08)}
-  .card h3{margin:0 0 10px;font-size:16px;border-left:4px solid #0984e3;padding-left:8px}
-  #log{font-size:12.5px;max-height:230px;overflow:auto;font-family:Consolas,monospace}
-  table{width:100%;border-collapse:collapse;font-size:13.5px}
-  th,td{border-bottom:1px solid #eee;padding:7px 6px;text-align:left}
-  th{background:#f8f9fa;font-size:12px;text-transform:uppercase;color:#636e72}
-  .scroll{max-height:330px;overflow:auto}
-  .note{font-size:12px;color:#636e72}
-  .tag{padding:2px 8px;border-radius:10px;font-size:11px;font-weight:bold}
-  .t-ok{background:#d4efdf;color:#1e7e34}.t-no{background:#ffe3e3;color:#c0392b}.t-wait{background:#fff3cd;color:#856404}
-  @media(max-width:760px){.kpis{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:repeat(2,1fr)}}
-</style>
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
-<div class="wrap">
-  <h1>🅿️ BÃI ĐỖ XE THÔNG MINH</h1>
-  <div style="text-align:center">
-    <span id="conn" class="badge off">● Đang nối...</span>
-    <span id="mqtt" class="badge off" style="margin-left:6px">Broker: ?</span>
-    <div id="sum" style="margin:6px;font-size:14px;color:#555"></div>
-  </div>
+<div class="app">
 
-  <div class="tabs">
-    <button class="act" data-tab="parking" onclick="showTab('parking')">🅿️ Sơ đồ bãi</button>
-    <button data-tab="stats" onclick="showTab('stats')">📊 Thống kê</button>
-    <button data-tab="history" onclick="showTab('history')">🧾 Lịch sử</button>
-    <button data-tab="users" onclick="showTab('users')">👤 Người dùng</button>
-    <button data-tab="settings" onclick="showTab('settings')">⚙️ Cài đặt</button>
-  </div>
-
-  <!-- ============ TAB 1: SO DO BAI ============ -->
-  <div id="tab-parking" class="page act">
-    <div class="card">
-      <b>Điều khiển:</b>
-      <input id="myId" value="SV01" style="width:90px" placeholder="Mã user">
-      <button onclick="gate('OPEN')">🔓 MỞ BARRIER</button>
-      <button class="gray" onclick="gate('CLOSE')">🔒 ĐÓNG</button>
-      <button class="orange" onclick="enterSel()">➡️ Xác nhận xe vào</button>
-      <button class="red" onclick="exitSel()">⬅️ Xác nhận xe ra</button>
-    </div>
-    <div id="slots" class="grid"></div>
-    <div class="card">
-      <h3>Log hệ thống (realtime)</h3>
-      <div id="log"></div>
-    </div>
-  </div>
-
-  <!-- ============ TAB 2: THONG KE ============ -->
-  <div id="tab-stats" class="page">
-    <div class="kpis" id="kpis"></div>
-    <div class="card">
-      <h3>Doanh thu 7 ngần gần nhất</h3>
-      <canvas id="chartRevenue" height="110"></canvas>
-    </div>
-    <div class="card">
-      <h3>Doanh thu theo giờ trong ngày</h3>
-      <canvas id="chartHour" height="110"></canvas>
-    </div>
-    <div class="card">
-      <h3>Top người dùng</h3>
-      <canvas id="chartUsers" height="110"></canvas>
-    </div>
-  </div>
-
-  <!-- ============ TAB 3: LICH SU ============ -->
-  <div id="tab-history" class="page">
-    <div class="card">
-      <h3>Hóa đơn / tính phí</h3>
-      <div class="scroll"><table id="tblReceipts"><thead><tr><th>Ô</th><th>User</th><th>Phút</th><th>Phí</th><th>Thời gian</th></tr></thead><tbody></tbody></table></div>
-    </div>
-    <div class="card">
-      <h3>Lịch sử đặt chỗ</h3>
-      <div class="scroll"><table id="tblBookings"><thead><tr><th>Ô</th><th>User</th><th>Hành động</th><th>KQ</th><th>Thời gian</th></tr></thead><tbody></tbody></table></div>
-    </div>
-    <div class="card">
-      <h3>Log thẻ RFID</h3>
-      <div class="scroll"><table id="tblRfid"><thead><tr><th>Thẻ</th><th>Ô</th><th>Sự kiện</th><th>User</th><th>Thời gian</th></tr></thead><tbody></tbody></table></div>
-    </div>
-  </div>
-
-  <!-- ============ TAB 4: NGUOI DUNG ============ -->
-  <div id="tab-users" class="page">
-    <div class="card">
-      <h3>Đăng ký tài khoản mới</h3>
-      <div class="row">
-        <input id="rgUser" placeholder="Tên đăng nhập" style="width:150px">
-        <input id="rgPass" placeholder="Mật khẩu" type="password" style="width:130px">
-        <input id="rgName" placeholder="Họ tên" style="width:150px">
-        <input id="rgPlate" placeholder="Biển số" style="width:130px">
-        <button onclick="register()">Đăng ký</button>
+  <!-- ================= HEADER ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">P</div>
+      <div class="brand-txt">
+        <h1>SMART PARKING</h1>
+        <p>Bãi đỗ xe thông minh · IoT · MQTT + REST</p>
       </div>
-      <div id="regMsg" class="note"></div>
     </div>
-    <div class="card">
-      <h3>Danh sách người dùng</h3>
-      <div class="scroll"><table id="tblUsers"><thead><tr><th>User</th><th>Tên</th><th>Biển số</th><th>Lượt xe</th><th>Chi tiêu</th></tr></thead><tbody></tbody></table></div>
-    </div>
-  </div>
 
-  <!-- ============ TAB 5: CAIDAT ============ -->
-  <div id="tab-settings" class="page">
-    <div class="card">
-      <h3>Kết nối</h3>
-      <div class="row">
-        <b>Backend API:</b> <input id="api" value="" style="width:280px" placeholder="để trống = cùng host">
-        <button onclick="load(); loadStats(); loadUsers();">🔄 Áp dụng</button>
+    <div class="topbar-right">
+      <div class="live-chips">
+        <span id="conn" class="chip chip-off"><i></i><span>Đang nối…</span></span>
+        <span id="mqtt" class="chip chip-ghost">Broker: —</span>
       </div>
-      <p class="note">Dashboard đọc từ Backend REST (<code>/api/status</code>). Backend tự lấy dữ liệu từ MQTT Broker.
-      Realtime dùng SSE (<code>/api/stream</code>) — tự kết nối lại khi rớt mạng.</p>
-      <h3>Endpoint có sẵn</h3>
-      <p class="note">
-        <code>GET /api/status</code> — sơ đồ realtime · <code>GET /api/stats</code> — thống kê doanh thu<br>
-        <code>GET /api/receipts</code> — hóa đơn · <code>GET /api/bookings</code> — đặt chỗ · <code>GET /api/rfid</code> — thẻ<br>
-        <code>POST /api/booking</code> — đặt/hủy · <code>POST /api/gate</code> — barrier · <code>POST /api/enter</code> · <code>POST /api/exit</code><br>
-        <code>POST /api/auth/register</code> · <code>POST /api/auth/login</code> · <code>GET /api/users</code> · <code>POST /api/balance</code>
-      </p>
+      <button id="themeBtn" class="icon-btn" title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện">
+        <span class="theme-ico">☀️</span>
+      </button>
     </div>
-  </div>
+  </header>
+
+  <!-- ================= KPI STRIP ================= -->
+  <section class="kpi-strip" id="kpiStrip">
+    <div class="kpi">
+      <span class="kpi-ico kpi-ico--green">🅿️</span>
+      <div>
+        <b id="kFree">—</b>
+        <small>Ô đang trống</small>
+      </div>
+    </div>
+    <div class="kpi">
+      <span class="kpi-ico kpi-ico--blue">🚧</span>
+      <div>
+        <b id="kGate">—</b>
+        <small>Trạng thái barrier</small>
+      </div>
+    </div>
+    <div class="kpi">
+      <span class="kpi-ico kpi-ico--violet">💰</span>
+      <div>
+        <b id="kRev">—</b>
+        <small>Doanh thu tổng</small>
+      </div>
+    </div>
+    <div class="kpi">
+      <span class="kpi-ico kpi-ico--amber">🚗</span>
+      <div>
+        <b id="kSess">—</b>
+        <small>Lượt xe ra vào</small>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TABS ================= -->
+  <nav class="tabs" id="tabs">
+    <button class="tab act" data-tab="parking"><span>🅿️</span>Sơ đồ bãi</button>
+    <button class="tab" data-tab="stats"><span>📊</span>Thống kê</button>
+    <button class="tab" data-tab="history"><span>🧾</span>Lịch sử</button>
+    <button class="tab" data-tab="users"><span>👤</span>Người dùng</button>
+    <button class="tab" data-tab="settings"><span>⚙️</span>Cài đặt</button>
+  </nav>
+
+  <main class="content">
+
+    <!-- ============ TAB 1: SƠ ĐỒ BÃI ============ -->
+    <section id="tab-parking" class="page act">
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Bảng điều khiển</h3>
+          <span class="hint">Điều khiển trực tiếp barrier & xác nhận xe</span>
+        </div>
+        <div class="ctrl-row">
+          <label class="field">
+            <span>Mã người dùng</span>
+            <input id="myId" value="SV01" placeholder="SV01">
+          </label>
+          <button class="btn btn--ok" onclick="gate('OPEN')">🔓 Mở barrier</button>
+          <button class="btn btn--ghost" onclick="gate('CLOSE')">🔒 Đóng</button>
+          <button class="btn btn--warn" onclick="enterSel()">➡️ Xe vào</button>
+          <button class="btn btn--danger" onclick="exitSel()">⬅️ Xe ra</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Sơ đồ bãi đỗ xe</h3>
+          <span class="hint">Trạng thái realtime từ Broker</span>
+        </div>
+        <div class="map-wrap">
+          <canvas id="map" width="900" height="460"></canvas>
+          <div class="map-legend">
+            <span><i class="lg lg--free"></i>Trống</span>
+            <span><i class="lg lg--busy"></i>Có xe</span>
+            <span><i class="lg lg--mine"></i>Bạn đặt</span>
+            <span><i class="lg lg--booked"></i>Đã đặt</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Danh sách ô đỗ</h3>
+          <span class="hint">Bấm 1 ô để đặt / hủy / xác nhận xe</span>
+        </div>
+        <div id="slots" class="grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Log hệ thống (realtime)</h3>
+          <button class="btn btn--mini btn--ghost" onclick="clearLog()">Xoá log</button>
+        </div>
+        <div id="log" class="log"></div>
+      </div>
+    </section>
+
+    <!-- ============ TAB 2: THỐNG KÊ ============ -->
+    <section id="tab-stats" class="page">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Doanh thu 7 ngày gần nhất</h3></div>
+          <canvas id="chartRevenue" height="130"></canvas>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Doanh thu theo giờ trong ngày</h3></div>
+          <canvas id="chartHour" height="130"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Top người dùng</h3></div>
+        <canvas id="chartUsers" height="150"></canvas>
+      </div>
+    </section>
+
+    <!-- ============ TAB 3: LỊCH SỬ ============ -->
+    <section id="tab-history" class="page">
+      <div class="card">
+        <div class="card-head"><h3>Hóa đơn / tính phí</h3></div>
+        <div class="table-scroll"><table id="tblReceipts"><thead><tr><th>Ô</th><th>User</th><th>Phút</th><th>Phí</th><th>Thời gian</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Lịch sử đặt chỗ</h3></div>
+        <div class="table-scroll"><table id="tblBookings"><thead><tr><th>Ô</th><th>User</th><th>Hành động</th><th>KQ</th><th>Thời gian</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Log thẻ RFID</h3></div>
+        <div class="table-scroll"><table id="tblRfid"><thead><tr><th>Thẻ</th><th>Ô</th><th>Sự kiện</th><th>User</th><th>Thời gian</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ============ TAB 4: NGƯỜI DÙNG ============ -->
+    <section id="tab-users" class="page">
+      <div class="card">
+        <div class="card-head"><h3>Đăng ký tài khoản mới</h3></div>
+        <div class="form-grid">
+          <label class="field"><span>Tên đăng nhập</span><input id="rgUser" placeholder="SV01"></label>
+          <label class="field"><span>Mật khẩu</span><input id="rgPass" type="password" placeholder="••••"></label>
+          <label class="field"><span>Họ tên</span><input id="rgName" placeholder="Nguyễn Văn A"></label>
+          <label class="field"><span>Biển số</span><input id="rgPlate" placeholder="30A-123.45"></label>
+        </div>
+        <button class="btn btn--accent" onclick="register()">Tạo tài khoản</button>
+        <div id="regMsg" class="note"></div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Danh sách người dùng</h3></div>
+        <div class="table-scroll"><table id="tblUsers"><thead><tr><th>User</th><th>Tên</th><th>Biển số</th><th>Lượt xe</th><th>Chi tiêu</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ============ TAB 5: CÀI ĐẶT ============ -->
+    <section id="tab-settings" class="page">
+      <div class="card">
+        <div class="card-head"><h3>Kết nối Backend</h3></div>
+        <div class="ctrl-row">
+          <label class="field field--wide">
+            <span>Backend API</span>
+            <input id="api" value="" placeholder="để trống = cùng host">
+          </label>
+          <button class="btn btn--accent" onclick="load(); loadStats(); loadUsers();">🔄 Áp dụng</button>
+        </div>
+        <p class="note">
+          Dashboard đọc từ Backend REST (<code>/api/status</code>). Backend tự lấy dữ liệu từ MQTT Broker.
+          Realtime dùng SSE (<code>/api/stream</code>) — tự kết nối lại khi rớt mạng.
+        </p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Endpoint có sẵn</h3></div>
+        <p class="note">
+          <code>GET /api/status</code> — sơ đồ realtime · <code>GET /api/stats</code> — thống kê doanh thu<br>
+          <code>GET /api/receipts</code> — hóa đơn · <code>GET /api/bookings</code> — đặt chỗ · <code>GET /api/rfid</code> — thẻ<br>
+          <code>POST /api/booking</code> — đặt/hủy · <code>POST /api/gate</code> — barrier · <code>POST /api/enter</code> · <code>POST /api/exit</code><br>
+          <code>POST /api/auth/register</code> · <code>POST /api/auth/login</code> · <code>GET /api/users</code> · <code>POST /api/balance</code>
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>Smart Parking IoT · Đồ án LTDD2</span>
+    <span id="footTs">—</span>
+  </footer>
 </div>
 
+<script src="theme.js"></script>
+<script src="map.js"></script>
 <script>
 let base='';
 function apiBase(){ return document.getElementById('api').value.trim(); }
@@ -160,97 +225,143 @@ const fmtMoney = (n)=> new Intl.NumberFormat('vi-VN').format(n||0)+'đ';
 
 function log(m){
   const el=$('log');
-  el.innerHTML=`<div>${new Date().toLocaleTimeString()} ${m}</div>`+el.innerHTML;
+  const d=document.createElement('div');
+  d.className='log-row';
+  d.innerHTML=`<span class="log-time">${new Date().toLocaleTimeString()}</span><span>${m}</span>`;
+  el.prepend(d);
+  while(el.children.length>120) el.removeChild(el.lastChild);
 }
+function clearLog(){ $('log').innerHTML=''; }
+
 function showTab(name){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('act'));
-  document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('act'));
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('act'));
   $('tab-'+name).classList.add('act');
-  event.target.classList.add('act');
+  const btn=document.querySelector(`.tab[data-tab="${name}"]`);
+  if(btn) btn.classList.add('act');
   if(name==='stats') loadStats();
   if(name==='users') loadUsers();
   if(name==='history') loadHistory();
 }
+document.querySelectorAll('.tab').forEach(b=>{
+  b.addEventListener('click',()=>showTab(b.dataset.tab));
+});
+
+// --------------------------- THEME -----------------------------------------
+(function initTheme(){
+  const mode = applyTheme(loadThemeMode());
+  const btn = $('themeBtn');
+  const ico = btn.querySelector('.theme-ico');
+  const paint = ()=>{ ico.textContent = document.documentElement.getAttribute('data-theme')==='dark' ? '☀️' : '🌙'; };
+  paint();
+  btn.addEventListener('click', ()=>{ toggleTheme(); paint(); renderCharts(); drawMap(); });
+})();
 
 // --------------------------- LOAD DU LIEU ----------------------------------
+let LAST_SLOTS = {};
 async function load(){
   base=apiBase();
   try{
     const r=await fetch(base+'/api/status'); const d=await r.json();
-    $('conn').className='badge '+(d.online?'on':'off');
-    $('conn').textContent=d.online?'● Broker ONLINE':'○ Broker OFFLINE';
-    $('mqtt').className='badge '+(d.online?'on':'off');
+    $('conn').className='chip '+(d.online?'chip-on':'chip-off');
+    $('conn').querySelector('span').textContent=d.online?'Broker ONLINE':'Broker OFFLINE';
+    $('mqtt').className='chip '+(d.online?'chip-on':'chip-off');
     $('mqtt').textContent='Backend: '+(d.online?'đang kết nối':'mất kết nối');
     const ids=Object.keys(d.slots||{});
     const free=ids.filter(k=>!d.slots[k].occupied).length;
-    $('sum').innerHTML=`Trống <b>${free}/${ids.length}</b> • Barrier: <b>${d.gate||'CLOSED'}</b> • Doanh thu: <b>${fmtMoney(d.revenue)}</b>`;
+    $('kFree').textContent = `${free}/${ids.length}`;
+    $('kGate').textContent = d.gate||'CLOSED';
+    $('kRev').textContent   = fmtMoney(d.revenue);
+
     const my=$('myId').value.trim()||'SV01';
     $('slots').innerHTML=ids.map(id=>{
       const s=d.slots[id]; let cls='free',st='TRỐNG';
       if(s.occupied){cls='busy';st='CÓ XE';}
       else if(s.reservedBy){ if(s.reservedBy===my){cls='mine';st='BẠN ĐẶT';} else {cls='booked';st='ĐÃ ĐẶT';} }
-      return `<div class="slot ${cls}">${id}<br>${st}<small>${s.reservedBy||s.currentUser||''}</small>
-        <div class="acts">
+      const who=s.reservedBy||s.currentUser||'';
+      return `<div class="slot ${cls}">
+        <span class="slot-id">${id}</span>
+        <span class="slot-st">${st}</span>
+        <span class="slot-who">${who}</span>
+        <div class="slot-acts">
           <button onclick="book('${id}','reserve')">Đặt</button>
-          <button class="gray" onclick="book('${id}','cancel')">Hủy</button>
-          <button class="green" onclick="enterSlot('${id}')">Vào</button>
-          <button class="red" onclick="exitSlot('${id}')">Ra</button>
-        </div></div>`;
+          <button class="btn--ghost" onclick="book('${id}','cancel')">Hủy</button>
+          <button class="btn--ok" onclick="enterSlot('${id}')">Vào</button>
+          <button class="btn--danger" onclick="exitSlot('${id}')">Ra</button>
+        </div>
+      </div>`;
     }).join('');
+
+    LAST_SLOTS = d.slots||{};
+    drawMap(LAST_SLOTS);
+    $('footTs').textContent='Cập nhật '+new Date().toLocaleTimeString('vi-VN');
   }catch(e){
-    $('conn').className='badge off'; $('conn').textContent='○ Mất kết nối Backend';
+    $('conn').className='chip chip-off'; $('conn').querySelector('span').textContent='Mất kết nối Backend';
   }
 }
 
 async function loadStats(){
   try{
     const d=await (await fetch(base+'/api/stats')).json();
-    $('kpis').innerHTML=`
-      <div class="kpi"><b>${fmtMoney(d.revenueToday)}</b><small>Doanh thu hôm nay</small></div>
-      <div class="kpi"><b>${fmtMoney(d.totalRevenue)}</b><small>Tổng doanh thu</small></div>
-      <div class="kpi"><b>${d.totalSessions}</b><small>Lượt xe ra vào</small></div>
-      <div class="kpi"><b>${d.free}/${d.total}</b><small>Ô đang trống</small></div>`;
-    const labels=d.days.map(x=>x.date.slice(5));
-    const data=d.days.map(x=>x.revenue);
-    if(window.cR) window.cR.destroy();
-    window.cR=new Chart($('chartRevenue'),{type:'bar',data:{labels,datasets:[{label:'Doanh thu (đ)',data,backgroundColor:'#0984e3'}]},
-      options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}});
-    if(window.cH) window.cH.destroy();
-    window.cH=new Chart($('chartHour'),{type:'line',data:{labels:d.byHour.map((_,i)=>i+':00'),
-      datasets:[{label:'Doanh thu theo giờ',data:d.byHour,borderColor:'#00b894',backgroundColor:'rgba(0,184,148,.2)',fill:true,tension:.35}]},
-      options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}}});
-    if(window.cU) window.cU.destroy();
-    window.cU=new Chart($('chartUsers'),{type:'doughnut',
-      data:{labels:d.topUsers.map(x=>x.user),datasets:[{data:d.topUsers.map(x=>x.sessions),backgroundColor:['#0984e3','#00b894','#f1c40f','#e17055','#6c5ce7','#fd79a8','#00cec9','#e84393','#a29bfe','#636e72']}]},
-      options:{plugins:{legend:{position:'right'}}}});
-  }catch(e){ log('Loi load stats: '+e.message); }
+    $('kRev').textContent  = fmtMoney(d.totalRevenue ?? 0);
+    $('kSess').textContent = d.totalSessions ?? 0;
+    renderCharts(d);
+  }catch(e){ log('Lỗi tải thống kê: '+e.message); }
 }
+
+function chartColors(){
+  const cs=getComputedStyle(document.documentElement);
+  return {
+    tick: cs.getPropertyValue('--chart-tick').trim(),
+    grid: cs.getPropertyValue('--chart-grid').trim(),
+    text: cs.getPropertyValue('--text-dim').trim(),
+  };
+}
+function renderCharts(d){
+  if(typeof Chart==='undefined') return;
+  if(!d) return;
+  const C=chartColors();
+  const labels=d.days.map(x=>x.date.slice(5));
+  const data=d.days.map(x=>x.revenue);
+  if(window.cR) window.cR.destroy();
+  window.cR=new Chart($('chartRevenue'),{type:'bar',data:{labels,datasets:[{label:'Doanh thu (đ)',data,backgroundColor:cssVar('--accent'),borderRadius:6}]},
+    options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:C.grid},ticks:{color:C.tick}},x:{grid:{display:false},ticks:{color:C.tick}}}}});
+  if(window.cH) window.cH.destroy();
+  window.cH=new Chart($('chartHour'),{type:'line',data:{labels:d.byHour.map((_,i)=>i+':00'),
+      datasets:[{label:'Doanh thu theo giờ',data:d.byHour,borderColor:cssVar('--ok'),backgroundColor:cssVar('--ok-soft'),fill:true,tension:.35,pointRadius:0}]},
+    options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:C.grid},ticks:{color:C.tick}},x:{grid:{display:false},ticks:{color:C.tick}}}}});
+  if(window.cU) window.cU.destroy();
+  window.cU=new Chart($('chartUsers'),{type:'doughnut',
+    data:{labels:d.topUsers.map(x=>x.user),datasets:[{data:d.topUsers.map(x=>x.sessions),backgroundColor:['#38BDF8','#34D399','#FBBF24','#FB7185','#818CF8','#22D3EE','#F472B6','#A3E635','#F97316','#64748B'],borderWidth:0}]},
+    options:{plugins:{legend:{position:'right',labels:{color:C.text,boxWidth:10,usePointStyle:true}}}}});
+}
+function cssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 
 async function loadHistory(){
   try{
     const rec=await (await fetch(base+'/api/receipts?limit=100')).json();
     $('tblReceipts').querySelector('tbody').innerHTML = rec.length? rec.map(x=>
-      `<tr><td>${x.slot||''}</td><td>${x.user||''}</td><td>${x.minutes||0} phút</td><td><b>${fmtMoney(x.fee)}</b></td><td>${fmtTime(x.ts)}</td></tr>`).join('')
-      : '<tr><td colspan="5" style="color:#999">Chưa có hóa đơn</td></tr>';
+      `<tr><td><b>${x.slot||''}</b></td><td>${x.user||''}</td><td>${x.minutes||0} phút</td><td><b class="money">${fmtMoney(x.fee)}</b></td><td class="dim">${fmtTime(x.ts)}</td></tr>`).join('')
+      : '<tr><td colspan="5" class="dim">Chưa có hóa đơn</td></tr>';
     const bk=await (await fetch(base+'/api/bookings?limit=100')).json();
     $('tblBookings').querySelector('tbody').innerHTML = bk.length? bk.map(x=>
-      `<tr><td>${x.slot||''}</td><td>${x.user||''}</td><td>${x.action||''}${x.msg?' <small style="color:#c0392b">('+x.msg+')</small>':''}</td>
-       <td><span class="tag ${x.ok?'t-ok':'t-no'}">${x.ok?'OK':'LOI'}</span></td><td>${fmtTime(x.ts)}</td></tr>`).join('')
-      : '<tr><td colspan="5" style="color:#999">Chưa có lịch sử</td></tr>';
+      `<tr><td><b>${x.slot||''}</b></td><td>${x.user||''}</td><td>${x.action||''}${x.msg?' <span class="muted">('+x.msg+')</span>':''}</td>
+       <td><span class="tag ${x.ok?'tag-ok':'tag-no'}">${x.ok?'OK':'LỖI'}</span></td><td class="dim">${fmtTime(x.ts)}</td></tr>`).join('')
+      : '<tr><td colspan="5" class="dim">Chưa có lịch sử</td></tr>';
     const rf=await (await fetch(base+'/api/rfid')).json();
     $('tblRfid').querySelector('tbody').innerHTML = rf.length? rf.map(x=>
-      `<tr><td>${x.card||''}</td><td>${x.slot||'-'}</td><td>${x.event||''}</td><td>${x.user||''}</td><td>${fmtTime(x.ts)}</td></tr>`).join('')
-      : '<tr><td colspan="5" style="color:#999">Chưa quet thẻ nào</td></tr>';
-  }catch(e){ log('Loi load history: '+e.message); }
+      `<tr><td>${x.card||''}</td><td>${x.slot||'-'}</td><td>${x.event||''}</td><td>${x.user||''}</td><td class="dim">${fmtTime(x.ts)}</td></tr>`).join('')
+      : '<tr><td colspan="5" class="dim">Chưa quét thẻ nào</td></tr>';
+  }catch(e){ log('Lỗi tải lịch sử: '+e.message); }
 }
 
 async function loadUsers(){
   try{
     const us=await (await fetch(base+'/api/users')).json();
     $('tblUsers').querySelector('tbody').innerHTML = us.length? us.map(u=>
-      `<tr><td>${u.username}</td><td>${u.name||''}</td><td>${u.plate||''}</td><td>${u.sessions}</td><td>${fmtMoney(u.spent)}</td></tr>`).join('')
-      : '<tr><td colspan="5" style="color:#999">Chưa có tài khoản</td></tr>';
-  }catch(e){ log('Loi load users: '+e.message); }
+      `<tr><td><b>${u.username}</b></td><td>${u.name||''}</td><td>${u.plate||''}</td><td>${u.sessions}</td><td><b class="money">${fmtMoney(u.spent)}</b></td></tr>`).join('')
+      : '<tr><td colspan="5" class="dim">Chưa có tài khoản</td></tr>';
+  }catch(e){ log('Lỗi tải người dùng: '+e.message); }
 }
 
 // --------------------------- HANH DONG -------------------------------------
@@ -258,7 +369,7 @@ async function book(slot,action){
   const my=$('myId').value.trim()||'SV01';
   const r=await fetch(base+'/api/booking',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({slot,user:my,action,requestId:String(Date.now())})});
-  const d=await r.json(); log(`Dat ${slot} ${action} -> ${JSON.stringify(d)}`); setTimeout(load,700);
+  const d=await r.json(); log(`Đặt ${slot} ${action} → ${d.ok?'OK':'LỖI: '+(d.error||d.reason||'')}`); setTimeout(load,700);
 }
 async function gate(cmd){
   const my=$('myId').value.trim()||'SV01';
@@ -270,22 +381,22 @@ async function enterSlot(slot){
   const my=$('myId').value.trim()||'SV01';
   await fetch(base+'/api/enter',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({slot,user:my,requestId:String(Date.now())})});
-  log('Xe vao '+slot); setTimeout(load,700);
+  log('Xe vào ô '+slot); setTimeout(load,700);
 }
 async function exitSlot(slot){
   const my=$('myId').value.trim()||'SV01';
   await fetch(base+'/api/exit',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({slot,user:my,requestId:String(Date.now())})});
-  log('Xe ra '+slot); setTimeout(load,700);
+  log('Xe ra ô '+slot); setTimeout(load,700);
 }
-function enterSel(){ const s=prompt('Xe vao o nao? (P1..P6)'); if(s) enterSlot(s.trim().toUpperCase()); }
-function exitSel(){ const s=prompt('Xe ra o nao? (P1..P6)'); if(s) exitSlot(s.trim().toUpperCase()); }
+function enterSel(){ const s=prompt('Xe vào ô nào? (P1..P6)'); if(s) enterSlot(s.trim().toUpperCase()); }
+function exitSel(){ const s=prompt('Xe ra ô nào? (P1..P6)'); if(s) exitSlot(s.trim().toUpperCase()); }
 async function register(){
   const body={username:$('rgUser').value.trim(),password:$('rgPass').value,name:$('rgName').value.trim(),plate:$('rgPlate').value.trim()};
-  if(!body.username||!body.password){ $('regMsg').textContent='Thieu ten dang nhap / mat khau'; return; }
+  if(!body.username||!body.password){ $('regMsg').textContent='Thiếu tên đăng nhập / mật khẩu'; $('regMsg').className='note note--warn'; return; }
   const r=await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const d=await r.json();
-  $('regMsg').innerHTML = d.ok? `<span class="tag t-ok">Đăng ký thành công</span>` : `<span class="tag t-no">${d.error}</span>`;
+  $('regMsg').innerHTML = d.ok? `<span class="tag tag-ok">Đăng ký thành công</span>` : `<span class="tag tag-no">${d.error}</span>`;
   if(d.ok) loadUsers();
 }
 
@@ -296,10 +407,10 @@ function connectStream(){
   es=new EventSource(base+'/api/stream');
   es.addEventListener('slots',()=>{ load(); });
   es.addEventListener('gate',(e)=>{ log('Barrier '+(JSON.parse(e.data).gate||'')); load(); });
-  es.addEventListener('receipt',(e)=>{ const d=JSON.parse(e.data); log(`HOA DON ${d.slot}: ${fmtMoney(d.fee)}`); loadStats(); });
+  es.addEventListener('receipt',(e)=>{ const d=JSON.parse(e.data); log(`HÓA ĐƠN ${d.slot}: ${fmtMoney(d.fee)}`); loadStats(); });
   es.addEventListener('booking',(e)=>{ const d=JSON.parse(e.data); log(`Booking ${d.slot}: ${d.state||''}`); });
   es.addEventListener('rfid',(e)=>{ const d=JSON.parse(e.data); log(`RFID ${d.card} ${d.event}`); });
-  es.onerror=()=>{ log('SSE mat ket noi, thu lai...'); setTimeout(connectStream,5000); };
+  es.onerror=()=>{ log('SSE mất kết nối, thử lại…'); setTimeout(connectStream,5000); };
 }
 
 load(); loadStats(); loadUsers(); connectStream();

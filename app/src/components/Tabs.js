@@ -1,30 +1,52 @@
 // ============================================================================
 //  COMPONENTS - Các component con của App
 //  Mỗi tab là 1 component riêng -> App.js chỉ lo điều phối.
+//
+//  [UI 2026-11-30] Tái lớp giao diện: bo góc mềm, shadow nhẹ, dark/light
+//  theme, icon khu vực thay emoji rac, layout responsive. Toan bo mau lay
+//  tu useTheme() -> doi chu de la doi het giao dien ngay.
 // ============================================================================
 
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, TouchableOpacity, TextInput,
-  ScrollView, ActivityIndicator, StyleSheet,
+  ScrollView, ActivityIndicator, StyleSheet, Pressable,
 } from 'react-native';
 import { showAlert } from '../dialog';
 import { SLOT_IDS, FEE_PER_HOUR, FREE_MINUTES, TABS } from '../constants';
 import { money, fmtTime, slotColor, slotLabel } from '../utils';
+import { useTheme, useStyles } from '../theme';
 import * as API from '../api';
 
 // =============================== HEADER ======================================
 export function Header({ online, gate, freeCount, myId }) {
+  const { t, isDark, toggle } = useTheme();
+  const s = useStyles(t);
   return (
-    <View style={st.header}>
-      <Text style={st.hTitle}>🅿️ BÃI ĐỖ XE THÔNG MINH</Text>
-      <View style={st.hBadges}>
-        <Text style={[st.badge, { backgroundColor: online ? '#2ecc71' : '#e74c3c' }]}>
+    <View style={s.header}>
+      <View style={s.headerTop}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.hTitle}>SMART PARKING</Text>
+          <Text style={s.hSub}>Bãi đỗ xe thông minh · IoT</Text>
+        </View>
+        <Pressable
+          onPress={toggle}
+          style={s.themeBtn}
+          accessibilityLabel="Đổi giao diện sáng/tối"
+        >
+          <Text style={s.themeBtnTxt}>{isDark ? '☀️' : '🌙'}</Text>
+        </Pressable>
+      </View>
+
+      <View style={s.hBadges}>
+        <Text style={[s.badge, { backgroundColor: online ? t.ok : t.danger }]}>
           {online ? '● ONLINE' : '○ OFFLINE'}
         </Text>
-        <Text style={st.badge2}>Trống {freeCount}/6</Text>
-        <Text style={st.badge2}>Barrier: {gate}</Text>
-        <Text style={st.badge2}>👤 {myId}</Text>
+        <Text style={s.badgeGhost}>🅿️ {freeCount}/6 trống</Text>
+        <Text style={s.badgeGhost}>
+          🚧 {gate === 'OPEN' ? 'Mở' : 'Đóng'}
+        </Text>
+        <Text style={s.badgeGhost}>👤 {myId}</Text>
       </View>
     </View>
   );
@@ -32,13 +54,23 @@ export function Header({ online, gate, freeCount, myId }) {
 
 // =============================== TAB BAR ====================================
 export function TabBar({ tab, onChange }) {
+  const { t } = useTheme();
+  const s = useStyles(t);
   return (
-    <View style={st.tabBar}>
-      {TABS.map(([k, l]) => (
-        <TouchableOpacity key={k} style={[st.tabBtn, tab === k && st.tabBtnAct]} onPress={() => onChange(k)}>
-          <Text style={[st.tabTxt, tab === k && st.tabTxtAct]}>{l}</Text>
-        </TouchableOpacity>
-      ))}
+    <View style={s.tabBar}>
+      {TABS.map(([k, l, icon]) => {
+        const act = tab === k;
+        return (
+          <Pressable
+            key={k}
+            onPress={() => onChange(k)}
+            style={[s.tabBtn, act && s.tabBtnAct]}
+          >
+            <Text style={{ fontSize: 17, marginBottom: 2 }}>{icon}</Text>
+            <Text style={[s.tabTxt, act && s.tabTxtAct]}>{l}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -48,228 +80,265 @@ export function ParkingTab({
   slots, gate, cfg, log, pending, mqttUrl,
   onReserve, onCancel, onGate, onEnter, onExit, onCfg,
 }) {
+  const { t } = useTheme();
+  const s = useStyles(t);
   const [showCfg, setShowCfg] = useState(false);
   const [local, setLocal] = useState(cfg);
   const [sel, setSel] = useState('P1');
   useEffect(() => setLocal(cfg), [cfg]);
 
+  const selSlot = { id: sel, ...(slots[sel] || {}) };
+
+  const pick = (id, sInfo) => {
+    setSel(id);
+    if (sInfo.occupied) {
+      showAlert(`Ô ${id} — CÓ XE`, 'Chọn thao tác:', [
+        { text: '🚗 Xác nhận xe ra', onPress: () => onExit(id) },
+        { text: 'Đóng', style: 'cancel' },
+      ]);
+      return;
+    }
+    showAlert(`Ô ${id} — ${slotLabel(sInfo, cfg.myId)}`, 'Chọn thao tác:', [
+      { text: '📌 Đặt chỗ', onPress: () => onReserve(id) },
+      { text: '✖ Hủy đặt', onPress: () => onCancel(id) },
+      { text: '🚗 Xe vào ô', onPress: () => onEnter(id) },
+      { text: 'Đóng', style: 'cancel' },
+    ]);
+  };
+
   return (
     <View>
       {/* Luoi 6 o */}
-      <View style={st.grid}>
+      <View style={s.grid}>
         {SLOT_IDS.map((id) => {
-          const s = { id, occupied: false, reservedBy: null, ...(slots[id] || {}) };
+          const info = { id, occupied: false, reservedBy: null, ...(slots[id] || {}) };
           const isPending = Object.values(pending).includes(id);
+          const bg = slotColor(info, cfg.myId, t);
           return (
-            <TouchableOpacity
+            <Pressable
               key={id}
-              style={[st.slot, { backgroundColor: slotColor(s, cfg.myId) }, isPending && st.slotPending]}
-              onPress={() => {
-                setSel(id);
-                if (s.occupied) {
-                  showAlert(`Ô ${id} - CÓ XE`, 'Thao tac:', [
-                    { text: '🚗 Xác nhận xe ra', onPress: () => onExit(id) },
-                    { text: 'Đóng', style: 'cancel' },
-                  ]);
-                  return;
-                }
-                showAlert(`Ô ${id} - ${slotLabel(s, cfg.myId)}`, 'Chọn:', [
-                  { text: '📌 Đặt chỗ', onPress: () => onReserve(id) },
-                  { text: '✖ Hủy đặt', onPress: () => onCancel(id) },
-                  { text: '🚗 Xe vào ô', onPress: () => onEnter(id) },
-                  { text: 'Đóng', style: 'cancel' },
-                ]);
-              }}
+              style={[
+                s.slot,
+                { backgroundColor: bg, borderColor: id === sel ? t.text : 'transparent' },
+                isPending && s.slotPending,
+              ]}
+              onPress={() => pick(id, info)}
             >
-              <Text style={st.slotId}>{id}</Text>
-              <Text style={st.slotSt}>{slotLabel(s, cfg.myId)}</Text>
-              {!!s.reservedBy && <Text style={st.slotU}>{s.reservedBy}</Text>}
-              {!!s.currentUser && s.occupied && <Text style={st.slotU}>{s.currentUser}</Text>}
-              {isPending && <Text style={st.slotU}>⏳...</Text>}
-            </TouchableOpacity>
+              <Text style={s.slotId}>{id}</Text>
+              <Text style={s.slotSt}>{slotLabel(info, cfg.myId)}</Text>
+              {!!info.reservedBy && <Text style={s.slotU}>{info.reservedBy}</Text>}
+              {!!info.currentUser && info.occupied && <Text style={s.slotU}>{info.currentUser}</Text>}
+              {isPending && <Text style={s.slotU}>⏳...</Text>}
+            </Pressable>
           );
         })}
       </View>
 
-      {/* Thao tac tren o dang chon - 4 nut truc tiep (khong can hop thoai) */}
-      <View style={st.card}>
-        <Text style={st.rowTitle}>🎯 Thao tác ô {sel}</Text>
-        <Text style={st.rowSub}>
-          Trạng thái: {slotLabel({ id: sel, ...(slots[sel] || {}) }, cfg.myId)}
-          {slots[sel]?.reservedBy ? ` • người giữ: ${slots[sel].reservedBy}` : ''}
+      {/* Thao tac tren o dang chon */}
+      <View style={s.card}>
+        <Text style={s.rowTitle}>🎯 Thao tác ô {sel}</Text>
+        <Text style={s.rowSub}>
+          Trạng thái: {slotLabel(selSlot, cfg.myId)}
+          {selSlot.reservedBy ? ` • người giữ: ${selSlot.reservedBy}` : ''}
         </Text>
-        <View style={st.row}>
-          <TouchableOpacity style={[st.btn, { backgroundColor: '#00b894' }]} onPress={() => onReserve(sel)}>
-            <Text style={st.btnT}>📌 ĐẶT</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[st.btn, { backgroundColor: '#e17055' }]} onPress={() => onCancel(sel)}>
-            <Text style={st.btnT}>✖ HUỶ</Text>
-          </TouchableOpacity>
+        <View style={[s.row, { marginTop: 10 }]}>
+          <Pressable style={[s.btn, { backgroundColor: t.ok }]} onPress={() => onReserve(sel)}>
+            <Text style={s.btnT}>📌 ĐẶT</Text>
+          </Pressable>
+          <Pressable style={[s.btn, { backgroundColor: t.danger }]} onPress={() => onCancel(sel)}>
+            <Text style={s.btnT}>✖ HUỶ</Text>
+          </Pressable>
         </View>
-        <View style={st.row}>
-          <TouchableOpacity style={[st.btn, { backgroundColor: '#6c5ce7' }]} onPress={() => onEnter(sel)}>
-            <Text style={st.btnT}>🚗 VÀO</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[st.btn, { backgroundColor: '#7f8c8d' }]} onPress={() => onExit(sel)}>
-            <Text style={st.btnT}>🚪 RA</Text>
-          </TouchableOpacity>
+        <View style={s.row}>
+          <Pressable style={[s.btn, { backgroundColor: t.accent2 }]} onPress={() => onEnter(sel)}>
+            <Text style={s.btnT}>🚗 VÀO</Text>
+          </Pressable>
+          <Pressable style={s.btnGhost} onPress={() => onExit(sel)}>
+            <Text style={s.btnGhostT}>🚪 RA</Text>
+          </Pressable>
         </View>
       </View>
 
       {/* Barrier */}
-      <View style={st.row}>
-        <TouchableOpacity style={st.btn} onPress={() => onGate('OPEN')}><Text style={st.btnT}>🔓 MỞ BARRIER</Text></TouchableOpacity>
-        <TouchableOpacity style={[st.btn, { backgroundColor: '#7f8c8d' }]} onPress={() => onGate('CLOSE')}><Text style={st.btnT}>🔒 ĐÓNG</Text></TouchableOpacity>
+      <View style={[s.row, { marginTop: 10 }]}>
+        <Pressable style={[s.btn, { backgroundColor: t.ok }]} onPress={() => onGate('OPEN')}>
+          <Text style={s.btnT}>🔓 MỞ BARRIER</Text>
+        </Pressable>
+        <Pressable style={s.btnGhost} onPress={() => onGate('CLOSE')}>
+          <Text style={s.btnGhostT}>🔒 ĐÓNG</Text>
+        </Pressable>
       </View>
 
-      <Text style={st.note}>
+      <Text style={s.note}>
         Giá: miễn phí {FREE_MINUTES} phút đầu, sau đó {money(FEE_PER_HOUR)}/giờ. Giữ chỗ 5 phút.
         2 máy cùng đặt 1 ô: máy đến sau bị từ chối (chống trùng ở Broker + requestId).
       </Text>
 
       {/* Cai dat */}
-      <TouchableOpacity style={st.linkBtn} onPress={() => setShowCfg((v) => !v)}>
-        <Text style={st.linkTxt}>{showCfg ? '▼ Ẩn cài đặt kết nối' : '⚙️ Cài đặt kết nối (nhập link server)'}</Text>
-      </TouchableOpacity>
+      <Pressable style={s.linkBtn} onPress={() => setShowCfg((v) => !v)}>
+        <Text style={s.linkTxt}>
+          {showCfg ? '▼ Ẩn cài đặt kết nối' : '⚙️ Cài đặt kết nối (nhập link server)'}
+        </Text>
+      </Pressable>
       {showCfg && (
-        <View style={st.card}>
-          <Text style={st.lbl}>Link server (Backend REST + MQTT bridge)</Text>
+        <View style={s.card}>
+          <Text style={s.lbl}>Link server (Backend REST + MQTT bridge)</Text>
           <TextInput
-            style={st.inp}
+            style={s.inp}
             value={local.base}
-            onChangeText={(t) => setLocal({ ...local, base: t })}
+            onChangeText={(x) => setLocal({ ...local, base: x })}
             placeholder="https://xxx.onrender.com  hoặc  http://192.168.1.10:3000"
+            placeholderTextColor={t.textFaint}
             autoCapitalize="none"
           />
-          <Text style={st.note}>
-            Chỉ cần 1 link duy nhất. App tự suy ra:
-            {'\n'}• REST: {'{link}'}/api/...
-            {'\n'}• MQTT WebSocket: ws(s)://{'{host}'}/mqtt
+          <Text style={s.note}>
+            Chỉ cần 1 link duy nhất. App tự suy ra:{'\n'}• REST: {'{link}'}/api/...{'\n'}• MQTT WebSocket: ws(s)://{'{host}'}/mqtt
           </Text>
 
-          <Text style={st.lbl}>Mã sinh viên</Text>
-          <TextInput style={st.inp} value={local.myId} onChangeText={(t) => setLocal({ ...local, myId: t })} placeholder="VD: SV01" />
+          <Text style={s.lbl}>Mã sinh viên</Text>
+          <TextInput
+            style={s.inp}
+            value={local.myId}
+            onChangeText={(x) => setLocal({ ...local, myId: x })}
+            placeholder="VD: SV01"
+            placeholderTextColor={t.textFaint}
+          />
 
-          <Text style={st.lbl}>Chế độ kết nối</Text>
-          <View style={st.tabsMini}>
-            <TouchableOpacity
-              style={[st.miniBtn, local.mode !== 'broker' && st.miniBtnAct]}
+          <Text style={s.lbl}>Chế độ kết nối</Text>
+          <View style={s.tabsMini}>
+            <Pressable
+              style={[s.miniBtn, local.mode !== 'broker' && s.miniBtnAct]}
               onPress={() => setLocal({ ...local, mode: 'bridge' })}>
-              <Text style={[st.miniTxt, local.mode !== 'broker' && st.miniTxtAct]}>🌐 Qua Backend</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[st.miniBtn, local.mode === 'broker' && st.miniBtnAct]}
+              <Text style={[s.miniTxt, local.mode !== 'broker' && s.miniTxtAct]}>🌐 Qua Backend</Text>
+            </Pressable>
+            <Pressable
+              style={[s.miniBtn, local.mode === 'broker' && s.miniBtnAct]}
               onPress={() => setLocal({ ...local, mode: 'broker' })}>
-              <Text style={[st.miniTxt, local.mode === 'broker' && st.miniTxtAct]}>📡 Thẳng Broker</Text>
-            </TouchableOpacity>
+              <Text style={[s.miniTxt, local.mode === 'broker' && s.miniTxtAct]}>📡 Thẳng Broker</Text>
+            </Pressable>
           </View>
 
           {local.mode === 'broker' && (
             <>
-              <Text style={st.lbl}>MQTT WebSocket của Broker (nếu broker có bật WS)</Text>
+              <Text style={s.lbl}>MQTT WebSocket của Broker (nếu broker có bật WS)</Text>
               <TextInput
-                style={st.inp}
+                style={s.inp}
                 value={local.brokerWs}
-                onChangeText={(t) => setLocal({ ...local, brokerWs: t })}
+                onChangeText={(x) => setLocal({ ...local, brokerWs: x })}
                 placeholder="ws://192.168.1.10:9001"
+                placeholderTextColor={t.textFaint}
                 autoCapitalize="none"
               />
 
-              <Text style={st.lbl}>Tài khoản Broker (ACL phân quyền)</Text>
+              <Text style={s.lbl}>Tài khoản Broker (ACL phân quyền)</Text>
               <TextInput
-                style={st.inp}
+                style={s.inp}
                 value={local.brokerUser}
-                onChangeText={(t) => setLocal({ ...local, brokerUser: t })}
+                onChangeText={(x) => setLocal({ ...local, brokerUser: x })}
                 placeholder="app"
+                placeholderTextColor={t.textFaint}
                 autoCapitalize="none"
               />
               <TextInput
-                style={st.inp}
+                style={s.inp}
                 value={local.brokerPass}
-                onChangeText={(t) => setLocal({ ...local, brokerPass: t })}
+                onChangeText={(x) => setLocal({ ...local, brokerPass: x })}
                 placeholder="app123"
+                placeholderTextColor={t.textFaint}
                 secureTextEntry
               />
 
-              <Text style={st.lbl}>Mã hoá SSL/TLS</Text>
-              <View style={st.tabsMini}>
-                <TouchableOpacity
-                  style={[st.miniBtn, !local.brokerTls && st.miniBtnAct]}
+              <Text style={s.lbl}>Mã hoá SSL/TLS</Text>
+              <View style={s.tabsMini}>
+                <Pressable
+                  style={[s.miniBtn, !local.brokerTls && s.miniBtnAct]}
                   onPress={() => setLocal({ ...local, brokerTls: false })}>
-                  <Text style={[st.miniTxt, !local.brokerTls && st.miniTxtAct]}>🔓 Không mã hoá</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[st.miniBtn, local.brokerTls && st.miniBtnAct]}
+                  <Text style={[s.miniTxt, !local.brokerTls && s.miniTxtAct]}>🔓 Không mã hoá</Text>
+                </Pressable>
+                <Pressable
+                  style={[s.miniBtn, local.brokerTls && s.miniBtnAct]}
                   onPress={() => setLocal({ ...local, brokerTls: true })}>
-                  <Text style={[st.miniTxt, local.brokerTls && st.miniTxtAct]}>🔒 wss:// (TLS)</Text>
-                </TouchableOpacity>
+                  <Text style={[s.miniTxt, local.brokerTls && s.miniTxtAct]}>🔒 wss:// (TLS)</Text>
+                </Pressable>
               </View>
               {local.brokerTls && (
-                <Text style={st.note}>
+                <Text style={s.note}>
                   Broker local dùng chứng thư tự ký (broker/config/certs/ca.crt). Nếu App báo
                   lỗi chứng thư, tắt bước xác thực bên dưới (chỉ dùng khi demo nộp bài).
                 </Text>
               )}
               {local.brokerTls && (
-                <TouchableOpacity
-                  style={st.linkBtn}
+                <Pressable
+                  style={s.linkBtn}
                   onPress={() => setLocal({ ...local, rejectUnauthorized: !local.rejectUnauthorized })}>
-                  <Text style={st.linkTxt}>
+                  <Text style={s.linkTxt}>
                     {local.rejectUnauthorized !== false ? '☑️' : '☐'} Xác thực chứng thư CA của broker
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               )}
             </>
           )}
 
-          <View style={st.card}>
-            <Text style={st.rowSub}>URL MQTT sẽ dùng:</Text>
-            <Text style={st.log}>{mqttUrl || '(chưa nhập link server)'}</Text>
+          <View style={[s.card, { backgroundColor: t.surface2, elevation: 0, marginTop: 12 }]}>
+            <Text style={s.rowSub}>URL MQTT sẽ dùng:</Text>
+            <Text style={s.log}>{mqttUrl || '(chưa nhập link server)'}</Text>
           </View>
 
-          <TouchableOpacity style={st.btn} onPress={() => onCfg(local)}><Text style={st.btnT}>🔌 KẾT NỐI LẠI</Text></TouchableOpacity>
+          <Pressable style={[s.btn, { marginTop: 10 }]} onPress={() => onCfg(local)}>
+            <Text style={s.btnT}>🔌 KẾT NỐI LẠI</Text>
+          </Pressable>
         </View>
       )}
 
       {/* Nhat ky */}
-      <Text style={st.h2}>📋 Nhật ký</Text>
-      {log.length === 0 && <Text style={st.note}>Chưa có sự kiện nào.</Text>}
-      {log.map((l, i) => <Text key={i} style={st.log}>{l}</Text>)}
+      <Text style={s.h2}>📋 Nhật ký</Text>
+      {log.length === 0 && <Text style={s.note}>Chưa có sự kiện nào.</Text>}
+      {log.map((l, i) => <Text key={i} style={s.log}>{l}</Text>)}
     </View>
   );
 }
 
 // =========================== TAB 2: LICH SU ==================================
 export function HistoryTab({ receipts, bookings }) {
-  const total = receipts.reduce((s, r) => s + Number(r.fee || 0), 0);
+  const { t } = useTheme();
+  const s = useStyles(t);
+  const total = receipts.reduce((acc, r) => acc + Number(r.fee || 0), 0);
   return (
     <View>
-      <View style={st.kpiRow}>
-        <View style={st.kpi}><Text style={st.kpiV}>{receipts.length}</Text><Text style={st.kpiL}>Lượt xe</Text></View>
-        <View style={st.kpi}><Text style={st.kpiV}>{money(total)}</Text><Text style={st.kpiL}>Tổng phí</Text></View>
+      <View style={s.kpiRow}>
+        <View style={s.kpi}>
+          <Text style={s.kpiV}>{receipts.length}</Text>
+          <Text style={s.kpiL}>Lượt xe</Text>
+        </View>
+        <View style={s.kpi}>
+          <Text style={[s.kpiV, { color: t.ok }]}>{money(total)}</Text>
+          <Text style={s.kpiL}>Tổng phí</Text>
+        </View>
       </View>
 
-      <Text style={st.h2}>🧾 Hóa đơn tính phí</Text>
-      {receipts.length === 0 && <Text style={st.note}>Chưa có hóa đơn. (Cần Backend chạy + xe ra khỏi ô)</Text>}
+      <Text style={s.h2}>🧾 Hóa đơn tính phí</Text>
+      {receipts.length === 0 && (
+        <Text style={s.note}>Chưa có hóa đơn. (Cần Backend chạy + xe ra khỏi ô)</Text>
+      )}
       {receipts.map((r, i) => (
-        <View key={i} style={st.rowItem}>
+        <View key={i} style={s.rowItem}>
           <View style={{ flex: 1 }}>
-            <Text style={st.rowTitle}>Ô {r.slot} — {r.user || 'KHACH'}</Text>
-            <Text style={st.rowSub}>{r.minutes || 0} phút • {fmtTime(r.ts)}</Text>
+            <Text style={s.rowTitle}>Ô {r.slot} — {r.user || 'KHACH'}</Text>
+            <Text style={s.rowSub}>{r.minutes || 0} phút • {fmtTime(r.ts)}</Text>
           </View>
-          <Text style={st.rowVal}>{money(r.fee)}</Text>
+          <Text style={s.rowVal}>{money(r.fee)}</Text>
         </View>
       ))}
 
-      <Text style={st.h2}>📌 Lịch sử đặt chỗ</Text>
-      {bookings.length === 0 && <Text style={st.note}>Chưa có lịch sử đặt chỗ.</Text>}
+      <Text style={s.h2}>📌 Lịch sử đặt chỗ</Text>
+      {bookings.length === 0 && <Text style={s.note}>Chưa có lịch sử đặt chỗ.</Text>}
       {bookings.map((b, i) => (
-        <View key={i} style={st.rowItem}>
+        <View key={i} style={s.rowItem}>
           <View style={{ flex: 1 }}>
-            <Text style={st.rowTitle}>Ô {b.slot} — {b.user || '-'}</Text>
-            <Text style={st.rowSub}>{b.action} • {fmtTime(b.ts)}</Text>
+            <Text style={s.rowTitle}>Ô {b.slot} — {b.user || '-'}</Text>
+            <Text style={s.rowSub}>{b.action} • {fmtTime(b.ts)}</Text>
           </View>
-          <Text style={[st.tag, b.ok ? st.tagOk : st.tagNo]}>{b.ok ? 'OK' : 'LỖI'}</Text>
+          <Text style={[s.tag, b.ok ? s.tagOk : s.tagNo]}>{b.ok ? 'OK' : 'LỖI'}</Text>
         </View>
       ))}
     </View>
@@ -278,12 +347,14 @@ export function HistoryTab({ receipts, bookings }) {
 
 // =========================== TAB 3: THONG KE ==================================
 export function StatsTab({ stats, onRefresh }) {
+  const { t } = useTheme();
+  const s = useStyles(t);
   if (!stats) {
     return (
-      <View style={st.center}>
-        <ActivityIndicator size="large" color="#0984e3" />
-        <Text style={st.note}>Đang tải thống kê từ Backend...</Text>
-        <Text style={st.note}>Kiểm tra Link server trong tab ⚙️ Cài đặt kết nối.</Text>
+      <View style={s.center}>
+        <ActivityIndicator size="large" color={t.accent} />
+        <Text style={[s.note, { marginTop: 12 }]}>Đang tải thống kê từ Backend...</Text>
+        <Text style={s.note}>Kiểm tra Link server trong tab ⚙️ Cài đặt kết nối.</Text>
       </View>
     );
   }
@@ -291,61 +362,77 @@ export function StatsTab({ stats, onRefresh }) {
   const maxHour = Math.max(1, ...stats.byHour);
   return (
     <View>
-      <View style={st.kpiRow}>
-        <View style={st.kpi}><Text style={st.kpiV}>{money(stats.revenueToday)}</Text><Text style={st.kpiL}>Doanh thu hôm nay</Text></View>
-        <View style={st.kpi}><Text style={st.kpiV}>{money(stats.totalRevenue)}</Text><Text style={st.kpiL}>Tổng doanh thu</Text></View>
+      <View style={s.kpiRow}>
+        <View style={s.kpi}>
+          <Text style={s.kpiV}>{money(stats.revenueToday)}</Text>
+          <Text style={s.kpiL}>Doanh thu hôm nay</Text>
+        </View>
+        <View style={s.kpi}>
+          <Text style={[s.kpiV, { color: t.ok }]}>{money(stats.totalRevenue)}</Text>
+          <Text style={s.kpiL}>Tổng doanh thu</Text>
+        </View>
       </View>
-      <View style={st.kpiRow}>
-        <View style={st.kpi}><Text style={st.kpiV}>{stats.totalSessions}</Text><Text style={st.kpiL}>Lượt xe</Text></View>
-        <View style={st.kpi}><Text style={st.kpiV}>{stats.free}/{stats.total}</Text><Text style={st.kpiL}>Ô trống</Text></View>
+      <View style={s.kpiRow}>
+        <View style={s.kpi}>
+          <Text style={[s.kpiV, { color: t.accent2 }]}>{stats.totalSessions}</Text>
+          <Text style={s.kpiL}>Lượt xe</Text>
+        </View>
+        <View style={s.kpi}>
+          <Text style={[s.kpiV, { color: t.warn }]}>{stats.free}/{stats.total}</Text>
+          <Text style={s.kpiL}>Ô trống</Text>
+        </View>
       </View>
 
-      <Text style={st.h2}>📈 Doanh thu 7 ngần gần nhất</Text>
-      <View style={st.card}>
+      <Text style={s.h2}>📈 Doanh thu 7 ngần gần nhất</Text>
+      <View style={s.card}>
         {stats.days.map((d) => (
-          <View key={d.date} style={st.barRow}>
-            <Text style={st.barLbl}>{d.date.slice(5)}</Text>
-            <View style={st.barTrack}>
-              <View style={[st.barFill, { width: `${Math.round((d.revenue / maxDay) * 100)}%` }]} />
+          <View key={d.date} style={s.barRow}>
+            <Text style={s.barLbl}>{d.date.slice(5)}</Text>
+            <View style={s.barTrack}>
+              <View style={[s.barFill, { width: `${Math.round((d.revenue / maxDay) * 100)}%`, backgroundColor: t.accent }]} />
             </View>
-            <Text style={st.barVal}>{money(d.revenue)}</Text>
+            <Text style={s.barVal}>{money(d.revenue)}</Text>
           </View>
         ))}
       </View>
 
-      <Text style={st.h2}>⏰ Doanh thu theo giờ</Text>
-      <View style={st.card}>
+      <Text style={s.h2}>⏰ Doanh thu theo giờ</Text>
+      <View style={s.card}>
         {stats.byHour.map((v, h) => (
-          <View key={h} style={st.hourRow}>
-            <Text style={st.hourLbl}>{h}h</Text>
-            <View style={st.barTrack}>
-              <View style={[st.barFill, { backgroundColor: '#00b894', width: `${Math.round((v / maxHour) * 100)}%` }]} />
+          <View key={h} style={s.hourRow}>
+            <Text style={s.hourLbl}>{h}h</Text>
+            <View style={s.barTrack}>
+              <View style={[s.barFill, { backgroundColor: t.ok, width: `${Math.round((v / maxHour) * 100)}%` }]} />
             </View>
           </View>
         ))}
       </View>
 
-      <Text style={st.h2}>👥 Top người dùng</Text>
-      <View style={st.card}>
-        {(stats.topUsers || []).length === 0 && <Text style={st.note}>Chưa có dữ liệu.</Text>}
+      <Text style={s.h2}>👥 Top người dùng</Text>
+      <View style={s.card}>
+        {(stats.topUsers || []).length === 0 && <Text style={s.note}>Chưa có dữ liệu.</Text>}
         {(stats.topUsers || []).map((u, i) => (
-          <View key={i} style={st.barRow}>
-            <Text style={st.barLbl}>{u.user}</Text>
-            <View style={st.barTrack}>
-              <View style={[st.barFill, { backgroundColor: '#e17055', width: `${Math.min(100, u.sessions * 12)}%` }]} />
+          <View key={i} style={s.barRow}>
+            <Text style={s.barLbl}>{u.user}</Text>
+            <View style={s.barTrack}>
+              <View style={[s.barFill, { backgroundColor: t.accent2, width: `${Math.min(100, u.sessions * 12)}%` }]} />
             </View>
-            <Text style={st.barVal}>{u.sessions} lượt</Text>
+            <Text style={s.barVal}>{u.sessions} lượt</Text>
           </View>
         ))}
       </View>
 
-      <TouchableOpacity style={st.btn} onPress={onRefresh}><Text style={st.btnT}>🔄 LÀM MỚI</Text></TouchableOpacity>
+      <Pressable style={[s.btn, { marginTop: 14 }]} onPress={onRefresh}>
+        <Text style={s.btnT}>🔄 LÀM MỚI</Text>
+      </Pressable>
     </View>
   );
 }
 
 // =========================== TAB 4: TAI KHOAN ================================
 export function AccountTab({ user, cfg, onLogin, onLogout, onCfg }) {
+  const { t } = useTheme();
+  const s = useStyles(t);
   const [u, setU] = useState('');
   const [p, setP] = useState('');
   const [name, setName] = useState('');
@@ -380,50 +467,77 @@ export function AccountTab({ user, cfg, onLogin, onLogout, onCfg }) {
   if (user) {
     return (
       <View>
-        <View style={st.card}>
-          <Text style={st.h2}>Đã đăng nhập</Text>
-          <Text style={st.rowTitle}>👤 {user.name || user.username}</Text>
-          <Text style={st.rowSub}>Mã: {user.username} • Biển số: {user.plate || 'chưa cập nhật'}</Text>
-          <Text style={st.rowSub}>Đang dùng làm {cfg.myId} trong thao tác đặt chỗ.</Text>
+        <View style={s.card}>
+          <Text style={s.h2}>Đã đăng nhập</Text>
+          <Text style={[s.rowTitle, { marginTop: 8 }]}>👤 {user.name || user.username}</Text>
+          <Text style={s.rowSub}>Mã: {user.username} • Biển số: {user.plate || 'chưa cập nhật'}</Text>
+          <Text style={s.rowSub}>Đang dùng làm {cfg.myId} trong thao tác đặt chỗ.</Text>
         </View>
-        <TouchableOpacity style={[st.btn, { backgroundColor: '#e74c3c' }]} onPress={onLogout}>
-          <Text style={st.btnT}>🚪 ĐĂNG XUẤT</Text>
-        </TouchableOpacity>
+        <Pressable style={[s.btn, { backgroundColor: t.danger, marginTop: 12 }]} onPress={onLogout}>
+          <Text style={s.btnT}>🚪 ĐĂNG XUẤT</Text>
+        </Pressable>
       </View>
     );
   }
 
   return (
     <View>
-      <View style={st.tabsMini}>
-        <TouchableOpacity style={[st.miniBtn, mode === 'login' && st.miniBtnAct]} onPress={() => setMode('login')}>
-          <Text style={[st.miniTxt, mode === 'login' && st.miniTxtAct]}>Đăng nhập</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={[st.miniBtn, mode === 'register' && st.miniBtnAct]} onPress={() => setMode('register')}>
-          <Text style={[st.miniTxt, mode === 'register' && st.miniTxtAct]}>Đăng ký</Text>
-        </TouchableOpacity>
+      <View style={s.tabsMini}>
+        <Pressable style={[s.miniBtn, mode === 'login' && s.miniBtnAct]} onPress={() => setMode('login')}>
+          <Text style={[s.miniTxt, mode === 'login' && s.miniTxtAct]}>Đăng nhập</Text>
+        </Pressable>
+        <Pressable style={[s.miniBtn, mode === 'register' && s.miniBtnAct]} onPress={() => setMode('register')}>
+          <Text style={[s.miniTxt, mode === 'register' && s.miniTxtAct]}>Đăng ký</Text>
+        </Pressable>
       </View>
 
-      <View style={st.card}>
-        <Text style={st.lbl}>Tên đăng nhập</Text>
-        <TextInput style={st.inp} value={u} onChangeText={setU} placeholder="VD: SV01" autoCapitalize="none" />
+      <View style={s.card}>
+        <Text style={s.lbl}>Tên đăng nhập</Text>
+        <TextInput
+          style={s.inp}
+          value={u}
+          onChangeText={setU}
+          placeholder="VD: SV01"
+          placeholderTextColor={t.textFaint}
+          autoCapitalize="none"
+        />
         {mode === 'register' && (
           <>
-            <Text style={st.lbl}>Họ tên</Text>
-            <TextInput style={st.inp} value={name} onChangeText={setName} placeholder="Nguyễn Văn A" />
-            <Text style={st.lbl}>Biển số xe</Text>
-            <TextInput style={st.inp} value={plate} onChangeText={setPlate} placeholder="30A-123.45" autoCapitalize="characters" />
+            <Text style={s.lbl}>Họ tên</Text>
+            <TextInput style={s.inp} value={name} onChangeText={setName} placeholder="Nguyễn Văn A" placeholderTextColor={t.textFaint} />
+            <Text style={s.lbl}>Biển số xe</Text>
+            <TextInput
+              style={s.inp}
+              value={plate}
+              onChangeText={setPlate}
+              placeholder="30A-123.45"
+              placeholderTextColor={t.textFaint}
+              autoCapitalize="characters"
+            />
           </>
         )}
-        <Text style={st.lbl}>Mật khẩu</Text>
-        <TextInput style={st.inp} value={p} onChangeText={setP} placeholder="Mật khẩu" secureTextEntry />
-        {!!msg && <Text style={st.msg}>{msg}</Text>}
-        <TouchableOpacity style={st.btn} disabled={busy} onPress={mode === 'login' ? doLogin : doRegister}>
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={st.btnT}>{mode === 'login' ? '🔑 ĐĂNG NHẬP' : '📝 ĐĂNG KÝ'}</Text>}
-        </TouchableOpacity>
+        <Text style={s.lbl}>Mật khẩu</Text>
+        <TextInput
+          style={s.inp}
+          value={p}
+          onChangeText={setP}
+          placeholder="Mật khẩu"
+          placeholderTextColor={t.textFaint}
+          secureTextEntry
+        />
+        {!!msg && <Text style={[s.msg, { color: msg.startsWith('✅') ? t.ok : t.danger }]}>{msg}</Text>}
+        <Pressable
+          style={[s.btn, { marginTop: 12 }]}
+          disabled={busy}
+          onPress={mode === 'login' ? doLogin : doRegister}
+        >
+          {busy
+            ? <ActivityIndicator color="#fff" />
+            : <Text style={s.btnT}>{mode === 'login' ? '🔑 ĐĂNG NHẬP' : '📝 ĐĂNG KÝ'}</Text>}
+        </Pressable>
       </View>
 
-      <Text style={st.note}>
+      <Text style={s.note}>
         Tài khoản lưu ở Backend (file JSON). Đăng nhập để xem lịch sử cá nhân và nạp tiền ví.
         Không có Backend thì vẫn dùng được chức năng đặt chỗ qua MQTT.
       </Text>
@@ -431,61 +545,7 @@ export function AccountTab({ user, cfg, onLogin, onLogout, onCfg }) {
   );
 }
 
-// =============================== STYLE =======================================
+// ============ STYLE CUA BACKWARD-COMPAT (import cu de khong vỡ) ==============
 export const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#f5f6fa' },
-  header: { paddingTop: 44, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: '#0984e3' },
-  hTitle: { color: '#fff', fontSize: 19, fontWeight: 'bold', textAlign: 'center' },
-  hBadges: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 8, flexWrap: 'wrap' },
-  badge: { color: '#fff', paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, fontSize: 11, fontWeight: 'bold', marginRight: 6 },
-  badge2: { color: '#fff', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, fontSize: 11, backgroundColor: 'rgba(255,255,255,.25)', marginRight: 4 },
-  tabBar: { flexDirection: 'row', backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#dfe6e9' },
-  tabBtn: { flex: 1, paddingVertical: 13, alignItems: 'center' },
-  tabBtnAct: { borderBottomWidth: 3, borderBottomColor: '#0984e3' },
-  tabTxt: { fontSize: 12.5, color: '#636e72', fontWeight: 'bold' },
-  tabTxtAct: { color: '#0984e3' },
-  body: { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 4 },
-  slot: { width: '31.5%', aspectRatio: 0.92, borderRadius: 12, padding: 8, marginBottom: 10, justifyContent: 'center', alignItems: 'center' },
-  slotPending: { opacity: 0.55 },
-  slotId: { fontSize: 21, fontWeight: 'bold', color: '#fff' },
-  slotSt: { color: '#fff', fontWeight: 'bold', fontSize: 11.5 },
-  slotU: { color: '#fff', fontSize: 11, marginTop: 2 },
-  row: { flexDirection: 'row', justifyContent: 'space-between' },
-  btn: { flex: 1, backgroundColor: '#0984e3', padding: 12, borderRadius: 10, margin: 4, alignItems: 'center' },
-  btnT: { color: '#fff', fontWeight: 'bold', fontSize: 13.5 },
-  btnMini: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8, margin: 3 },
-  note: { fontSize: 12, color: '#636e72', marginVertical: 8, lineHeight: 17 },
-  h2: { fontWeight: 'bold', marginTop: 16, marginBottom: 6, fontSize: 15, color: '#2c3e50' },
-  card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginTop: 8, shadowColor: '#000', shadowOpacity: 0.07, shadowRadius: 4, elevation: 2 },
-  lbl: { fontSize: 12, color: '#636e72', marginTop: 8, marginBottom: 2, fontWeight: 'bold' },
-  inp: { borderWidth: 1, borderColor: '#b2bec3', borderRadius: 8, padding: 10, backgroundColor: '#fff', fontSize: 14 },
-  linkBtn: { marginTop: 10, padding: 6 },
-  linkTxt: { color: '#0984e3', fontWeight: 'bold', fontSize: 13 },
-  log: { fontSize: 11.5, color: '#2d3436', marginBottom: 2, fontFamily: 'monospace' },
-  center: { alignItems: 'center', paddingVertical: 40 },
-  kpiRow: { flexDirection: 'row', marginTop: 8 },
-  kpi: { flex: 1, backgroundColor: '#fff', borderRadius: 12, padding: 14, margin: 4, alignItems: 'center', elevation: 2 },
-  kpiV: { fontSize: 19, fontWeight: 'bold', color: '#0984e3' },
-  kpiL: { fontSize: 11.5, color: '#7f8c8d', marginTop: 2 },
-  rowItem: { flexDirection: 'row', justifyContent: 'space-between', backgroundColor: '#fff', borderRadius: 10, padding: 12, marginBottom: 7, elevation: 1 },
-  rowTitle: { fontSize: 14, fontWeight: 'bold', color: '#2c3e50' },
-  rowSub: { fontSize: 11.5, color: '#7f8c8d', marginTop: 2 },
-  rowVal: { fontSize: 15, fontWeight: 'bold', color: '#00b894' },
-  tag: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 9, fontSize: 11, fontWeight: 'bold' },
-  tagOk: { backgroundColor: '#d4efdf', color: '#1e7e34' },
-  tagNo: { backgroundColor: '#ffe3e3', color: '#c0392b' },
-  barRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 7 },
-  barLbl: { width: 58, fontSize: 11.5, color: '#636e72' },
-  barTrack: { flex: 1, height: 16, backgroundColor: '#ecf0f1', borderRadius: 8, overflow: 'hidden' },
-  barFill: { height: 16, backgroundColor: '#0984e3', borderRadius: 8 },
-  barVal: { width: 74, textAlign: 'right', fontSize: 11, color: '#2d3436' },
-  hourRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 3 },
-  hourLbl: { width: 34, fontSize: 10.5, color: '#636e72' },
-  tabsMini: { flexDirection: 'row', marginTop: 8 },
-  miniBtn: { flex: 1, paddingVertical: 9, alignItems: 'center', backgroundColor: '#dfe6e9', borderRadius: 8, marginHorizontal: 3 },
-  miniBtnAct: { backgroundColor: '#0984e3' },
-  miniTxt: { fontWeight: 'bold', color: '#2c3e50', fontSize: 13 },
-  miniTxtAct: { color: '#fff' },
-  msg: { marginTop: 10, fontSize: 12.5, fontWeight: 'bold' },
 });

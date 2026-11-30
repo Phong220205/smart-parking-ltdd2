@@ -40,8 +40,18 @@ export const fmtTime = (ts) => {
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 
-/** Màu nền của ô đỗ theo trạng thái + người đang xem */
-export const slotColor = (s, mine) => {
+/**
+ * Màu nền của ô đỗ theo trạng thái + người đang xem.
+ * @param {object} s   - thông tin ô đỗ
+ * @param {string} mine - mã user đang xem
+ * @param {object} [palette] - bảng màu theo theme (t.slotFree / t.slotOccupied / ...)
+ */
+export const slotColor = (s, mine, palette) => {
+  if (palette) {
+    if (s.occupied) return palette.slotOccupied;
+    if (s.reservedBy) return s.reservedBy === mine ? palette.slotMine : palette.slotReserved;
+    return palette.slotFree;
+  }
   if (s.occupied) return SLOT_COLORS.occupied;
   if (s.reservedBy) return s.reservedBy === mine ? SLOT_COLORS.mine : SLOT_COLORS.reserved;
   return SLOT_COLORS.free;

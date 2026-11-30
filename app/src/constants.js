@@ -16,15 +16,15 @@ export const BOOKING_TIMEOUT_MIN = 5;
 /** Timeout chờ phản hồi đặt chỗ (ms) */
 export const BOOKING_TIMEOUT_MS = 5000;
 
-/** Các tab trong App */
+/** Các tab trong App: [key, nhãn, icon] */
 export const TABS = [
-  ['parking', '🅿️ Bãi'],
-  ['history', '🧾 Lịch sử'],
-  ['stats', '📊 Thống kê'],
-  ['account', '👤 Tài khoản'],
+  ['parking', 'Bãi', '🅿️'],
+  ['history', 'Lịch sử', '🧾'],
+  ['stats', 'Thống kê', '📊'],
+  ['account', 'Tài khoản', '👤'],
 ];
 
-/** Màu trạng thái ô đỗ */
+/** Màu trạng thái ô đỗ (mặc định - sẽ được override theo theme) */
 export const SLOT_COLORS = {
   occupied: '#e74c3c',    // đỏ   - có xe
   mine: '#f1c40f',        // vàng  - mình đang đặt
