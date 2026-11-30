@@ -153,17 +153,23 @@ export function connectParking(cfg, onEvent) {
   // Them 'host' (mqtt dung opts.host fallback khi hostname rong) va
   // 'wsOptions' cho TLS - de an toan cho ca hai mode.
   const parsed = parseWsUrl(url);
+  if (!parsed) {
+    // Khong co URL hop le -> KHONG duoc goi mqtt.connect().
+    // Neu goi, mqtt se fallback sang document.URL / 'localhost' va bao loi
+    // "Could not determine host" hoac "Cannot read property 'toString' of undefined",
+    // lam man hinh trang va che loi that cua nguoi dung.
+    throw new Error(
+      'Chua cau hinh Link server. Vao tab "Bai" -> "Cai dat ket noi" -> dien ' +
+      'https://smart-parking-ltdd2.onrender.com roi bam "KET NOI LAI".'
+    );
+  }
   const target = {
     ...opts,
-    ...(parsed
-      ? {
-          protocol: parsed.protocol,
-          hostname: parsed.hostname,
-          host: parsed.hostname,
-          port: parsed.port,
-          path: parsed.path,
-        }
-      : {}),
+    protocol: parsed.protocol,
+    hostname: parsed.hostname,
+    host: parsed.hostname,
+    port: parsed.port,
+    path: parsed.path,
   };
 
   const client = mqtt.connect(target);

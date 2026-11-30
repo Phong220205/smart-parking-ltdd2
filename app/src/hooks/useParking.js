@@ -13,7 +13,7 @@
 // ============================================================================
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Alert } from 'react-native';
+import { showAlert } from '../dialog';
 import {
   connectParking, loadCfg, saveCfg, reserveSlot, cancelSlot, gateCmd,
   DEFAULT_CFG, resolveMqttUrl,
@@ -46,8 +46,11 @@ export function useParking() {
   // -------------------------- Tai du lieu REST -----------------------------
   const refreshRemote = useCallback(async () => {
     try {
+      // Luon dung getStats() cho phan Thong ke: /api/status tra ve
+      // { slots, gate, free, total, revenue } - KHONG co days/byHour/topUsers
+      // => gan nham se lam StatsTab crash ("Cannot read properties of undefined").
       const [s, r, b, u] = await Promise.all([
-        API.getStatus().catch(() => null),
+        API.getStats().catch(() => null),
         API.getReceipts(50).catch(() => []),
         API.getBookings(50).catch(() => []),
         API.getUsers().catch(() => []),
@@ -64,7 +67,9 @@ export function useParking() {
   // -------------------------- Khoi tao / khoi dong lai MQTT -----------------
   const start = useCallback((c) => {
     try { client.current?.end(); } catch {}
-    const cl = connectParking(c, (type, d) => {
+    let cl;
+    try {
+      cl = connectParking(c, (type, d) => {
       if (type === 'conn') {
         setOnline(d);
         pushLog(d ? 'Đã kết nối Broker' : 'Mất kết nối Broker');
@@ -82,7 +87,7 @@ export function useParking() {
         if (d.requestId && pendingRef.current[d.requestId]) {
           setPending((p) => { const n = { ...p }; delete n[d.requestId]; return n; });
           delete pendingRef.current[d.requestId];
-          Alert.alert(d.ok ? '✅ Thành công' : '❌ Thất bại', d.msg || d.state);
+          showAlert(d.ok ? '✅ Thành công' : '❌ Thất bại', d.msg || d.state, [{ text: 'OK' }]);
         } else if (d.requestId) {
           pushLog(`Đặt chỗ ${d.slot}: ${d.msg}`);
         }
@@ -100,13 +105,19 @@ export function useParking() {
         }
         if (d.state === 'EXPIRED') pushLog(`⏰ ${d.slot}: ${d.msg}`);
       } else if (type === 'receipt') {
-        Alert.alert('🧾 Thanh toán', `Ô ${d.slot}: ${d.minutes} phút - ${formatNumber(d.fee || 0)}đ`);
+        showAlert('🧾 Thanh toán', `Ô ${d.slot}: ${d.minutes} phút - ${formatNumber(d.fee || 0)}đ`, [{ text: 'OK' }]);
         pushLog(`Thu ${d.fee}đ ô ${d.slot}`);
         refreshRemote();
       } else if (type === 'rfid') {
         pushLog(`RFID ${d.card || ''} ${d.event || ''} ${d.slot || ''}`);
       }
-    });
+      });
+    } catch (e) {
+      // Loi cau hinh / ket noi -> KHONG crash app, chi bao loi ro rang.
+      setOnline(false);
+      pushLog(`⚠️ ${e.message}`);
+      return;
+    }
     client.current = cl;
   }, [pushLog, refreshRemote]);
 
@@ -137,7 +148,7 @@ export function useParking() {
         const n = { ...p }; delete n[requestId];
         delete pendingRef.current[requestId];
         pushLog(`Đặt ${id} TIMEOUT - kiểm tra Broker`);
-        Alert.alert('Timeout', 'Không nhận phản hồi từ bãi. Kiểm tra kết nối Broker.');
+        showAlert('Timeout', 'Không nhận phản hồi từ bãi. Kiểm tra kết nối Broker.', [{ text: 'OK' }]);
         return n;
       }
       return p;

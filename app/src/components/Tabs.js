@@ -5,9 +5,10 @@
 
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, TouchableOpacity, TextInput, Alert,
+  View, Text, TouchableOpacity, TextInput,
   ScrollView, ActivityIndicator, StyleSheet,
 } from 'react-native';
+import { showAlert } from '../dialog';
 import { SLOT_IDS, FEE_PER_HOUR, FREE_MINUTES, TABS } from '../constants';
 import { money, fmtTime, slotColor, slotLabel } from '../utils';
 import * as API from '../api';
@@ -49,6 +50,7 @@ export function ParkingTab({
 }) {
   const [showCfg, setShowCfg] = useState(false);
   const [local, setLocal] = useState(cfg);
+  const [sel, setSel] = useState('P1');
   useEffect(() => setLocal(cfg), [cfg]);
 
   return (
@@ -63,19 +65,20 @@ export function ParkingTab({
               key={id}
               style={[st.slot, { backgroundColor: slotColor(s, cfg.myId) }, isPending && st.slotPending]}
               onPress={() => {
+                setSel(id);
                 if (s.occupied) {
-                  Alert.alert(`Ô ${id} - CÓ XE`, 'Thao tac:', [
+                  showAlert(`Ô ${id} - CÓ XE`, 'Thao tac:', [
                     { text: '🚗 Xác nhận xe ra', onPress: () => onExit(id) },
                     { text: 'Đóng', style: 'cancel' },
                   ]);
                   return;
                 }
-                Alert.alert(`Ô ${id} - ${slotLabel(s, cfg.myId)}`, 'Chọn:', [
+                showAlert(`Ô ${id} - ${slotLabel(s, cfg.myId)}`, 'Chọn:', [
                   { text: '📌 Đặt chỗ', onPress: () => onReserve(id) },
                   { text: '✖ Hủy đặt', onPress: () => onCancel(id) },
                   { text: '🚗 Xe vào ô', onPress: () => onEnter(id) },
                   { text: 'Đóng', style: 'cancel' },
-                  ]);
+                ]);
               }}
             >
               <Text style={st.slotId}>{id}</Text>
@@ -86,6 +89,31 @@ export function ParkingTab({
             </TouchableOpacity>
           );
         })}
+      </View>
+
+      {/* Thao tac tren o dang chon - 4 nut truc tiep (khong can hop thoai) */}
+      <View style={st.card}>
+        <Text style={st.rowTitle}>🎯 Thao tác ô {sel}</Text>
+        <Text style={st.rowSub}>
+          Trạng thái: {slotLabel({ id: sel, ...(slots[sel] || {}) }, cfg.myId)}
+          {slots[sel]?.reservedBy ? ` • người giữ: ${slots[sel].reservedBy}` : ''}
+        </Text>
+        <View style={st.row}>
+          <TouchableOpacity style={[st.btn, { backgroundColor: '#00b894' }]} onPress={() => onReserve(sel)}>
+            <Text style={st.btnT}>📌 ĐẶT</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[st.btn, { backgroundColor: '#e17055' }]} onPress={() => onCancel(sel)}>
+            <Text style={st.btnT}>✖ HUỶ</Text>
+          </TouchableOpacity>
+        </View>
+        <View style={st.row}>
+          <TouchableOpacity style={[st.btn, { backgroundColor: '#6c5ce7' }]} onPress={() => onEnter(sel)}>
+            <Text style={st.btnT}>🚗 VÀO</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[st.btn, { backgroundColor: '#7f8c8d' }]} onPress={() => onExit(sel)}>
+            <Text style={st.btnT}>🚪 RA</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Barrier */}
@@ -426,6 +454,7 @@ export const st = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between' },
   btn: { flex: 1, backgroundColor: '#0984e3', padding: 12, borderRadius: 10, margin: 4, alignItems: 'center' },
   btnT: { color: '#fff', fontWeight: 'bold', fontSize: 13.5 },
+  btnMini: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8, margin: 3 },
   note: { fontSize: 12, color: '#636e72', marginVertical: 8, lineHeight: 17 },
   h2: { fontWeight: 'bold', marginTop: 16, marginBottom: 6, fontSize: 15, color: '#2c3e50' },
   card: { backgroundColor: '#fff', borderRadius: 12, padding: 14, marginTop: 8, shadowColor: '#000', shadowOpacity: 0.07, shadowRadius: 4, elevation: 2 },

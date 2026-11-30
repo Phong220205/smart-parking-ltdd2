@@ -263,8 +263,39 @@ if (EMBED_BROKER && embeddedBroker) {
   mc = mqtt.connect(MQTT_TARGET, MC_OPTS);
 }
 
+// ---------------------------------------------------------------------------
+//  publishSafe - publish MQTT an toan (KHONG bao loi khi client chua ket noi)
+//  ---------------------------------------------------------------------------
+//  LY DO can ham nay:
+//    mc.publish() nem exception "Client is not connected" neu client MQTT chua
+//    ket noi xong (hoac vua ket noi lai). O Endpoint POST, loi do bi Express
+//    bat -> tra 500 {"ok":false,"error":"Loi may chu"} cho nguoi dung, dù
+//    moi thao tac dat cho / mo barrier deu that bai.
+//    => Kiem tra mc.connected truoc; neu chua, ghi vao hang doi va tra 503
+//       kem thong bao ro rang cho client (App se hien thi bang loi).
+// ---------------------------------------------------------------------------
+const publishQueue = [];
+function publishSafe(topic, payload, opts = { qos: 1 }) {
+  if (!mc || !mc.connected) {
+    publishQueue.push({ topic, payload, opts });
+    return { ok: false, queued: true, reason: "MQTT chua ket noi" };
+  }
+  try {
+    mc.publish(topic, payload, opts);
+    return { ok: true, queued: false };
+  } catch (e) {
+    publishQueue.push({ topic, payload, opts });
+    return { ok: false, queued: true, reason: e.message };
+  }
+}
+
+// Giai phong hang doi ngay khi MQTT ket noi lai
 mc.on("connect", () => {
   console.log("[MQTT] Backend connected", MQTT_TARGET);
+  while (publishQueue.length) {
+    const q = publishQueue.shift();
+    try { mc.publish(q.topic, q.payload, q.opts); } catch { /* bo qua */ }
+  }
   mc.subscribe([
     "parking/slot/+/status",
     "parking/slots/snapshot",
@@ -456,18 +487,18 @@ app.post("/api/booking", (req, res) => {
   if (!BOOK_ACTIONS.includes(action)) {
     return res.status(400).json({ ok: false, error: `action phai la: ${BOOK_ACTIONS.join(", ")}` });
   }
-  mc.publish(`parking/booking/${slot}/set`,
+  const pub = publishSafe(`parking/booking/${slot}/set`,
     JSON.stringify({ slot, user, action, requestId }), { qos: 1 });
-  res.json({ ok: true, forwarded: true, requestId, slot, action });
+  res.status(pub.ok ? 200 : 503).json({ ok: pub.ok, forwarded: pub.ok, queued: pub.queued, reason: pub.reason, requestId, slot, action });
 });
 
 // POST /api/gate {cmd, by}
 app.post("/api/gate", (req, res) => {
   const { cmd = "OPEN", by: rawBy = "api", requestId = String(now()) } = req.body || {};
   const by = cleanStr(rawBy, 32) || "api";
-  mc.publish("parking/gate/barrier/cmd",
+  const pub = publishSafe("parking/gate/barrier/cmd",
     JSON.stringify({ cmd: cmd === "OPEN" ? "OPEN" : "CLOSE", by, requestId }), { qos: 1 });
-  res.json({ ok: true, cmd, requestId });
+  res.status(pub.ok ? 200 : 503).json({ ok: pub.ok, cmd, requestId, queued: pub.queued, reason: pub.reason });
 });
 
 // POST /api/enter {slot, user} - App xac nhan xe vao
@@ -476,9 +507,9 @@ app.post("/api/enter", (req, res) => {
   const slot = cleanStr(rawSlot, 8).toUpperCase();
   const user = cleanStr(rawUser, 32) || "KHACH";
   if (!isValidSlot(slot)) return res.status(400).json({ ok: false, error: "Ma o chi P1..P6" });
-  mc.publish(`parking/booking/${slot}/set`,
+  const pub = publishSafe(`parking/booking/${slot}/set`,
     JSON.stringify({ slot, user, action: "enter", requestId }), { qos: 1 });
-  res.json({ ok: true, forwarded: true, requestId });
+  res.status(pub.ok ? 200 : 503).json({ ok: pub.ok, forwarded: pub.ok, requestId, queued: pub.queued, reason: pub.reason });
 });
 
 // POST /api/exit {slot, user} - App xac nhan xe ra -> tinh phi
@@ -487,9 +518,9 @@ app.post("/api/exit", (req, res) => {
   const slot = cleanStr(rawSlot, 8).toUpperCase();
   const user = cleanStr(rawUser, 32) || "KHACH";
   if (!isValidSlot(slot)) return res.status(400).json({ ok: false, error: "Ma o chi P1..P6" });
-  mc.publish(`parking/booking/${slot}/set`,
+  const pub = publishSafe(`parking/booking/${slot}/set`,
     JSON.stringify({ slot, user, action: "exit", requestId }), { qos: 1 });
-  res.json({ ok: true, forwarded: true, requestId });
+  res.status(pub.ok ? 200 : 503).json({ ok: pub.ok, forwarded: pub.ok, requestId, queued: pub.queued, reason: pub.reason });
 });
 
 // ------------------------- Nguoi dung (dang ky / dang nhap) ------------------
