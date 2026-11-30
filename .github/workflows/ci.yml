@@ -9,7 +9,7 @@ on:
 
 jobs:
   test:
-    name: Kiem thu end-to-end (39 checkpoint)
+    name: Kiem thu end-to-end (43 checkpoint)
     runs-on: ubuntu-latest
 
     env:
