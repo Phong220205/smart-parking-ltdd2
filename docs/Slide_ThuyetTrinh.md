@@ -77,6 +77,10 @@ ESP32 (thật/Wokwi)  ──MQTT 1883──▶  Mosquitto Broker  ──WS 9001�
 - **LWT**: ESP32 mất mạng → Broker tự publish `{"online":false}`.
 - *Gợi ý hình: ảnh `docker compose ps` + log `CONNECT / PUBLISH` + log test TLS.*
 
+![Broker Mosquitto chạy trong Docker với 4 listener 1883 / 9001 / 8883 / 9002](anh/broker-docker-ps.png)
+
+![Kiểm chứng ACL: user app bị chặn giả mạo trạng thái ô, user esp32 ghi trạng thái ô thành công](anh/broker-acl-phanquyen.png)
+
 ### Slide 7b – Bảo mật Broker (điểm ăn điểm Lab2)
 | Yêu cầu phiếu chấm | Cách hiện thực | Minh chứng |
 |---|---|---|
@@ -111,6 +115,10 @@ ESP32 (thật/Wokwi)  ──MQTT 1883──▶  Mosquitto Broker  ──WS 9001�
 
 ![Tab Thống kê trên dashboard cloud với 3 biểu đồ Chart.js](anh/cloud-thongke.png)
 
+![Kiem chung MQTT over WebSocket bridge hoat dong 2 chieu tren server cloud that](anh/cloud-bridge-2chieu.png)
+
+![Nhat ky xac thuc broker tren cloud voi cac user app va esp32 deu dang nhap thanh cong](anh/cloud-broker-authlog.png)
+
 ### Slide 9 – Ứng dụng di động (Lab3)
 - **4 tab**: 🅿️ Bãi · 🧾 Lịch sử · 📊 Thống kê · 👤 Tài khoản.
 - Màu ô: xanh trống / đỏ có xe / vàng bạn đặt / cam đã đặt.
@@ -120,7 +128,29 @@ ESP32 (thật/Wokwi)  ──MQTT 1883──▶  Mosquitto Broker  ──WS 9001�
   `App.js` (điều phối) · `components/Tabs.js` (view) · `hooks/useParking.js` (logic) ·
 `parkingMqtt.js` + `api.js` (service) · `constants.js` + `utils.js` (dùng chung).
 
-![Mã QR Expo Go để cài app React Native lên điện thoại thật](anh/expo-go-qr.png)
+![Man hinh tab Bai cua ung dung di dong voi luoi 6 o, banner ONLINE va 4 nut thao tac](anh/app-web-1-bai.png)
+
+### Slide 9b – App di động: đặt chỗ & thanh toán
+- **Luồng đặt chỗ**: chọn ô trống → hiện popup xác nhận → broker ghi `booking/<ID>/set` → ESP32 nhận và giữ ô.
+- **Popup thanh toán** hiển thị mã chỗ (SV01), thời gian giữ chỗ **5 phút**, số dư ví.
+- **Màu ô realtime**: xanh trống / đỏ có xe / vàng bạn đặt / cam đã đặt.
+- **Tính phí hiển thị ngay**: 30 phút đầu miễn phí → 3000đ/giờ làm tròn lên.
+
+![Ket qua dat cho o P2 tren ung dung di dong, o chuyen mau vang ban dat voi ma SV01](anh/app-web-2b-dat-cho-ket-qua.png)
+
+### Slide 9c – App di động: lịch sử, thống kê, tài khoản
+- **Lịch sử**: bảng hóa đơn (mã chỗ, giờ vào/ra, phí) + lịch sử đặt chỗ cá nhân.
+- **Thống kê**: 4 KPI (tổng phiên, doanh thu, tỷ lệ lấp đầy, chỗ trống) + 3 biểu đồ (theo ngày / theo giờ / top user).
+- **Tài khoản**: đăng nhập, đăng ký, ví nạp tiền, đổi mật khẩu — JWT lưu an toàn.
+- **Banner ONLINE/OFFLINE** cập nhật theo trạng thái kết nối MQTT của App.
+
+![Tab Lich su cua ung dung di dong voi bang hoa don tinh phi va lich su dat cho](anh/app-web-3-lichsu.png)
+
+![Tab Thong ke cua ung dung di dong voi 4 KPI va 3 bieu do ve bang View](anh/app-web-4-thongke.png)
+
+![Tab Tai khoan cua ung dung di dong voi form dang nhap va dang ky](anh/app-web-5-taikhoan.png)
+
+*Các ảnh trên chụp từ chối ứng dụng React Native đang chạy thật, nối server cloud — ổ P2 chuyển màu vàng “BẠN ĐặT” là do broker sinh ra, không phải dữ liệu dán tay.*
 
 ### Slide 10 – Quy tắc nghiệp vụ
 - **Tính phí**: 30 phút đầu miễn phí → sau đó **3000đ/giờ** (làm tròn lên). *Test: 95 phút → 6000đ.*

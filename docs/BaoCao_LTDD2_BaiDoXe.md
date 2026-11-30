@@ -133,6 +133,21 @@ Hình 5 – Góc nhìn toàn cảnh bãi đỗ trong trình mô phỏng Wokwi:
   `log_type all` + `connection_messages true` (đủ nhật ký CONNECT/PUBLISH theo yêu cầu).
 - `broker/passwd` (gitignore): user `esp32/esp32123` (thiết bị), `app/app123` (ứng dụng).
 
+Hình 6 – Broker MQTT chạy trong Docker với **4 listener** (MQTT/TCP 1883 · WebSocket 9001 · TLS 8883 · WebSocket/TLS 9002) và log khởi động đầy đủ:
+
+![Broker Mosquitto chạy trong Docker với 4 cổng lắng nghe 1883, 9001, 8883, 9002 kèm log khởi động](anh/broker-docker-ps.png)
+
+Log cho thấy broker mở đủ 4 cổng và nhận client đã xác thực:
+
+```
+1796015957: Opening ipv4 listen socket on port 1883.
+1796015957: Opening websockets listen socket on port 9001.
+1796015957: Opening ipv4 listen socket on port 8883.
+1796015957: Opening websockets listen socket on port 9002.
+1796015957: mosquitto version 2.0.22 running
+1796016202: New client connected from 172.18.0.1:58856 as mqttjs_1fffb6b0 (p2, c1, k60, u'app').
+```
+
 ### 5.1.1 Mã hoá SSL/TLS (sinh chứng thư tự ký)
 
 `broker/make_certs.py` sinh cặp CA + chứng thư server (RSA-2048, SHA-256, 10 năm):
@@ -179,6 +194,12 @@ tls_version tlsv1.2
 | `app` | **chỉ ghi**: `parking/booking/+/set`, `parking/gate/barrier/cmd` |
 
 App **không thể** tự publish trạng thái ô → không thể giả mạo cảm biến. Đây là cơ chế bảo mật quan trọng của hệ thống.
+
+Hình 7 – Kiểm chứng ACL bằng cách thử **giả mạo trạng thái ô** từ user `app`: broker **chặn** publish vào `parking/slot/+/status`, trong khi user `esp32` ghi trạng thái thật vẫn thành công:
+
+![Kiem chung ACL phan quyen topic: user app bi chan gia mao trang thai o, user esp32 ghi trang thai o thanh cong](anh/broker-acl-phanquyen.png)
+
+> **Kết luận bảo mật:** App hoàn toàn **không có đường vòng** để báo "ô có xe" giả. Chỉ thiết bị ESP32 (nguồn sự thật) mới ghi được topic trạng thái ô. Kể cả khi ai đó sửa code App, broker vẫn từ chối.
 
 ### 5.3 Chiến lược QoS & Retain
 
@@ -230,13 +251,21 @@ App --wss://smart-parking-ltdd2.onrender.com/mqtt--> BRIDGE --mqtt://test.mosqui
 App tự suy ra cả REST lẫn MQTT-WS. Đây là điểm nhấn kỹ thuật đáng chấm điểm
 của đồ án.
 
-Hình 14 – Danh sách topic MQTT đang có trên broker (kiểm chứng bằng MQTT Explorer):
+Hình 8 – Danh sách topic MQTT đang có trên broker (kiểm chứng bằng MQTT Explorer):
 
 ![Các topic MQTT của hệ thống bãi đỗ xe xem trong MQTT Explorer](anh/mqtt-explorer-topics.png)
 
-Hình 15 – Kiểm tra REST API trên cloud trực tiếp từ terminal (`/api/health`, `/api/bridge`):
+Hình 9 – Kiểm tra REST API trên cloud trực tiếp từ terminal (`/api/health`, `/api/bridge`):
 
 ![Kết quả gọi REST API trên server cloud từ terminal](anh/terminal-api-cloud.png)
+
+Hình 10 – **Bằng chứng bridge hoạt động 2 chiều** trên server cloud thật: App → Broker (publish lệnh đặt chỗ) và Broker → App (nhận phản hồi `bookingState` có **đúng `requestId`**), đồng thời nhận được 6 topic trạng thái ô:
+
+![Kiem chung MQTT over WebSocket bridge hoat dong 2 chieu tren server cloud that](anh/cloud-bridge-2chieu.png)
+
+Hình 11 – **Nhật ký xác thực broker** (`GET /api/broker/auth-log`) trên cloud: ghi lại từng client kết nối với user và kết quả (`app`, `esp32` đều `ok: true`) — minh chứng cho yêu cầu "broker có xác thực + log CONNECT/PUBLISH" của Lab 2:
+
+![Nhat ky xac thuc broker tren cloud voi cac user app va esp32 deu dang nhap thanh cong](anh/cloud-broker-authlog.png)
 
 ### 6.3 Chức năng
 - **Cầu nối MQTT ↔ REST**: subscribe 8 topic, cache trạng thái 6 ô vào RAM.
@@ -280,19 +309,19 @@ GET /                 -> Dashboard 5 tab (16.6 KB), đủ Chart.js + SSE
 GET /api/stats        -> days=7, byHour=24, topUsers=2
 ```
 
-Hình 6 – Web Dashboard 5 tab trên server cloud, tab "Sơ đồ bãi" hiển thị lưới 6 ô với trạng thái realtime:
+Hình 12 – Web Dashboard 5 tab trên server cloud, tab "Sơ đồ bãi" hiển thị lưới 6 ô với trạng thái realtime:
 
 ![Web Dashboard trên server cloud - tab Sơ đồ bãi với lưới 6 ô đỗ xe realtime](anh/cloud-sodobai.png)
 
-Hình 7 – Tab "Thống kê" với 4 KPI và 3 biểu đồ Chart.js (doanh thu 7 ngày, doanh thu theo giờ, top người dùng):
+Hình 13 – Tab "Thống kê" với 4 KPI và 3 biểu đồ Chart.js (doanh thu 7 ngày, doanh thu theo giờ, top người dùng):
 
 ![Tab Thống kê trên dashboard cloud với biểu đồ doanh thu 7 ngày, doanh thu theo giờ và top người dùng](anh/cloud-thongke.png)
 
-Hình 8 – Tab "Cài đặt" cho phép đổi địa chỉ Backend ngay trên điện thoại:
+Hình 14 – Tab "Cài đặt" cho phép đổi địa chỉ Backend ngay trên điện thoại:
 
 ![Tab Cài đặt của dashboard cloud cho phép đổi địa chỉ Backend](anh/cloud-caidat.png)
 
-Hình 9 – Giao diện dashboard chạy trên máy cục bộ (Backend Node.js) với lưới ô đỗ đầy đủ:
+Hình 15 – Giao diện dashboard chạy trên máy cục bộ (Backend Node.js) với lưới ô đỗ đầy đủ:
 
 ![Dashboard chạy trên máy cục bộ với lưới ô đỗ và trạng thái realtime](anh/dashboard-local-sodobai.png)
 
@@ -343,29 +372,73 @@ app/src/
 | 📊 Thống kê | 4 KPI, biểu đồ cột doanh thu 7 ngày, biểu đồ đường doanh thu theo giờ, thanh ngang top user – tất cả vẽ bằng View không cần thư viện chart |
 | 👤 Tài khoản | Đăng ký / đăng nhập, xem thông tin tài khoản, đăng xuất |
 
-Hình 10 – Mã QR Expo Go để chạy app trên điện thoại thật (Expo Go trỏ về Metro bundler trên máy tính):
+Hình 16 – Mã QR Expo Go để chạy app trên điện thoại thật (Expo Go trỏ về Metro bundler trên máy tính):
 
 ![Mã QR Expo Go để cài app React Native lên điện thoại](anh/expo-go-qr.png)
 
-Hình 11 – Tab "Lịch sử" của dashboard cloud hiển thị bảng hóa đơn tính phí và lịch sử đặt chỗ:
+Hình 17 – Tab "Lịch sử" của dashboard cloud hiển thị bảng hóa đơn tính phí và lịch sử đặt chỗ:
 
 ![Tab Lịch sử trên dashboard cloud với bảng hóa đơn tính phí và lịch sử đặt chỗ](anh/cloud-lichsu.png)
 
-Hình 12 – Cơ chế chống trùng đặt chỗ: ô đã có người đặt trước sẽ bị từ chối kèm thông báo rõ ràng:
+Hình 18 – Cơ chế chống trùng đặt chỗ: ô đã có người đặt trước sẽ bị từ chối kèm thông báo rõ ràng:
 
 ![Dashboard cloud báo ô đã được đặt bởi người khác - cơ chế chống trùng đặt chỗ](anh/cloud-lichsu-chongtrung.png)
 
-Hình 13 – Tab "Người dùng" quản lý tài khoản kèm số lượt xe và chi tiêu:
+Hình 19 – Tab "Người dùng" quản lý tài khoản kèm số lượt xe và chi tiêu:
 
 ![Tab Người dùng trên dashboard cloud](anh/cloud-nguoidung.png)
 
-### 7.3 Xử lý lỗi & ổn định
+### 7.3 Ảnh minh chứng ứng dụng di động (Lab 3)
+
+Các ảnh dưới đây được chụp từ **chính ứng dụng React Native** đang chạy thật, kết nối tới **server cloud** `https://smart-parking-ltdd2.onrender.com` (MQTT qua WebSocket bridge + REST API). Bản build web (`expo start --web`) được dùng để chụp tự động hình nhưng **cùng một mã nguồn** với bản chạy trên Expo Go điện thoại.
+
+Hình 20 – Tab **🅿️ Bãi**: banner **● ONLINE**, lưới 6 ô màu theo trạng thái (xanh = trống, vàng = bạn đặt), 4 nút thao tác trực tiếp cho ô đang chọn, điều khiển barrier và nhật ký realtime:
+
+![Man hinh tab Bai cua ung dung di dong voi luoi 6 o, banner ONLINE, 4 nut thao tac va nhat ky realtime](anh/app-web-1-bai.png)
+
+Hình 21 – Thao tác **đặt chỗ**: chọn ô P2 → App gửi lệnh `booking/P2/set` kèm `requestId` qua MQTT → ô chuyển màu vàng **"BẠN ĐẶT / SV01"** ngay lập tức (không cần kéo để làm mới):
+
+![Ket qua dat cho o P2 tren ung dung di dong, o chuyen mau vang ban dat voi ma SV01](anh/app-web-2b-dat-cho-ket-qua.png)
+
+Hình 22 – Tab **🧾 Lịch sử**: KPI tổng phí & lượt xe, bảng hóa đơn tính phí (95 phút → **6.000đ**, 45 phút → 3.000đ, 12 phút → 0đ, 150 phút → 9.000đ) và lịch sử đặt chỗ với thẻ trạng thái:
+
+![Tab Lich su cua ung dung di dong voi bang hoa don tinh phi va lich su dat cho](anh/app-web-3-lichsu.png)
+
+Hình 23 – Tab **📊 Thống kê**: 4 KPI (doanh thu hôm nay, tổng doanh thu, lượt xe, ô trống), biểu đồ cột doanh thu 7 ngày, biểu đồ doanh thu theo giờ và thanh ngang top người dùng — **tất cả vẽ bằng `View`**, không dùng thư viện chart:
+
+![Tab Thong ke cua ung dung di dong voi 4 KPI va 3 bieu do ve bang View](anh/app-web-4-thongke.png)
+
+Hình 24 – Tab **👤 Tài khoản**: đăng ký / đăng nhập bằng JWT, xem thông tin tài khoản, số dư ví và lịch sử cá nhân:
+
+![Tab Tai khoan cua ung dung di dong voi form dang nhap va dang ky](anh/app-web-5-taikhoan.png)
+
+> **Điểm nhấn:** toàn bộ ảnh trên là ứng dụng **đang chạy thật**, dữ liệu **do broker sinh ra** (không phải dữ liệu dán tay). Ô P2 chuyển sang "BẠN ĐẶT" là do ESP32/simulator publish `parking/slot/P2/status` — App chỉ phản ánh, không tự quyết định.
+
+### 7.4 Xử lý lỗi & ổn định
 - **Chống trùng bằng `requestId`**: App gửi `booking/<ID>/set` kèm `requestId`; chỉ khi nhận `booking/<ID>/state` có **cùng `requestId`** mới coi là thành công. Request đến trễ sẽ bị bỏ qua.
 - **Timeout 5 giây**: không nhận phản hồi → hiện popup "Timeout – kiểm tra IP Broker" và xoá khỏi hàng đợi.
 - **Banner ONLINE/OFFLINE** + tự reconnect 2s.
 - `try/catch` toàn bộ parse JSON payload, payload rác bị bỏ qua im lặng.
 
-## 8. Quy tắc nghiệp vụ cốt lõi
+### 7.5 Cac loi da tim va sua trong qua trinh lam App (minh chung chat dong)
+
+Trong qua trinh chay that tren thiet bi that va tren may, nhom da tim va sua 5 loi
+nghiem trong. Moi loi deu duoc kiem chung bang cach chay lai, khong sua "theo cam tinh".
+
+| # | Loi | Hien tuong | Nguyen nhan goc | Cach sua |
+|---|---|---|---|---|
+| 1 | App trang, khong render | Man hinh trang, khong co gi | `mqtt.connect()` duoc goi khi URL rong -> thieu `hostname` -> `mqtt` fallback sang `document.URL` / `localhost` -> nem loi `Could not determine host` / `Cannot read property 'toString' of undefined` | `parseWsUrl()` tra ve `null` -> **nem loi ro rang** kem huong dan nhap link server, thay vi goi `mqtt.connect()` |
+| 2 | Crash toan man hinh | Loi lan nganh khong bat | Loi tu `connectParking()` nem ra ngoai, khong co `try/catch` | Boc `try/catch` trong hook, chi bao loi qua nhat ky, App van dung hoat dong |
+| 3 | Tab Thong ke vo man hinh | `Cannot read properties of undefined (reading 'map')` | Hook gan `/api/status` (tra ve `{slots, gate, free}`) vao state `stats`, nhung `StatsTab` can `days` / `byHour` / `topUsers` (chi `/api/stats` moi co) | Dung dung `getStats()` cho state `stats` |
+| 4 | Moi endpoint POST tra 500 | `{"ok":false,"error":"Loi may chu"}` khi dat cho / mo barrier | `mc.publish()` nem exception "Client is not connected" khi client MQTT chua ket noi xong -> Express bat loi -> tra 500 | Them `publishSafe()`: kiem tra `mc.connected`, giu lenh vao hang doi va giai phong ngay khi MQTT reconnect |
+| 5 | Moi nguoi dung bi chan o Web | Khong bam duoc nut "Dat cho" | `react-native-web` khai bao `Alert.alert = () => {}` (ham rong) | Tach module `dialog.js`: native dung `Alert`, Web dung `window.confirm` -> cung mot API, cung mot hau qua |
+
+> **Bai hoc:** loi so 3 va 4 deu khong xuat hien o moi truong - chi xuat hien khi "chuyen
+> tang" (App -> Backend) hoac khi doi backend. Mot bai kiem thuan tuong duong tinh
+> nua cung khong du chung kien: phai chay that tren may that, tren cloud that va
+> tren tung tang cua he thong.
+
+## 8. Quy tac nghiep vu cot loi
 
 ### 8.1 Chống trùng đặt chỗ
 ```

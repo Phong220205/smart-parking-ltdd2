@@ -23,6 +23,16 @@ cloudflared.exe
 docs/_*.txt
 _serve.py
 _patch_*.py
+_*.err
+_*.log
+_*.py
+_*.md
+_*.json
+app/_*.err
+app/_*.log
+app/_gen_*.js
+app/_probe_*.js
+app/_shoot_*.js
 
 
 # log server local (test)

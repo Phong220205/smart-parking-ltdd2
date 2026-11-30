@@ -89,6 +89,38 @@
 
 ---
 
+### Nhom 3d - Anh minh chung MOI (da chup va them vao bao cao)
+
+**Lab 2 - Broker**
+
+| # | File | Noi dung |
+|---|---|---|
+| 23 | `broker-docker-ps.png` | `docker compose ps` + `docker logs` - broker Mosquitto 2.0.22 chay voi **4 listener** (1883 / 9001 / 8883 / 9002), log `New client connected ... (p2, c1, k60, u'app')` |
+| 24 | `broker-acl-phanquyen.png` | Kiem chung ACL: user `app` **bi chan** gia mao trang thai o (`parking/slot/+/status`), user `esp32` ghi trang thai o thanh cong |
+
+**Server cloud + Bridge**
+
+| # | File | Noi dung |
+|---|---|---|
+| 25 | `cloud-bridge-2chieu.png` | `node backend/test_bridge_evidence.js wss://.../mqtt` -> `=== KET QUA: BRIDGE HOAT DONG (2 chieu) ===`: subscribe 8 topic, nhan 6 topic trang thai o, publish lenh dat cho va nhan phan hoi co **requestId khop** |
+| 26 | `cloud-broker-authlog.png` | `GET /api/health`, `/api/bridge`, `/api/broker/auth-log` - nhat ky xac thuc broker: user `app` va `esp32` deu `ok: true` |
+
+**Lab 3 - Ung dung di dong (chup tu app React Native chay THAT, noi server cloud)**
+
+| # | File | Noi dung |
+|---|---|---|
+| 27 | `app-web-1-bai.png` | Tab Bai: banner `● ONLINE`, luoi 6 o mau theo trang thai, 4 nut thao tac (DAT/HUY/VAO/RA), dieu khien barrier, nhat ky realtime |
+| 28 | `app-web-2-dat-cho.png` | Chon o P2 -> hop thoai chon thao tac |
+| 29 | `app-web-2b-dat-cho-ket-qua.png` | Ket qua dat cho: **P2 chuyen mau vang "BAN DAT / SV01"** ngay lap tuc (du lieu tu broker, khong phai dan tay) |
+| 30 | `app-web-3-lichsu.png` | Tab Lich su: 4 hoa don tinh phi (150p->9.000d, 95p->6.000d, 45p->3.000d, 12p->0d) + lich su dat cho co tag OK |
+| 31 | `app-web-4-thongke.png` | Tab Thong ke: 4 KPI + bieu do cot 7 ngay + doanh thu theo gio + top nguoi dung (ve bang `View`, khong dung thu vien chart) |
+| 32 | `app-web-5-taikhoan.png` | Tab Tai khoan: dang ky / dang nhap bang JWT |
+
+> **Tong so anh minh chung trong bao cao: 24 anh** (trong `docs/BaoCao_LTDD2_BaiDoXe.docx`).
+> **Cach chup anh App:** app chay that tren Expo (ban web cua cung ma nguon) voi backend cloud
+> `https://smart-parking-ltdd2.onrender.com`; du lieu sinh boi simulator + broker that, khong nhap tay.
+
+
 ## B. Kịch bản video 3 phút
 
 | Mốc | Nội dung | Ghi chú |
