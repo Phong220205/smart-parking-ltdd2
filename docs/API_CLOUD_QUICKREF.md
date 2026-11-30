@@ -168,7 +168,16 @@ Sau đó trang sẽ tải bình thường.
 | Broker ngoài | `mqtt://test.mosquitto.org:1883` |
 | Bridge path | `/mqtt` |
 | Node | v20.11.1 |
-| Lưu trữ | `/tmp/parking.json` (bị xoá khi restart) |
+| Lưu trữ hiện tại | `/opt/render/project/src/data/parking.json` — **vẫn mất khi deploy/restart** (nằm trong source được clone lại) |
+| Lưu trữ bền vững | Cần gắn **Render Disk**: mount `/opt/render/parking-data`, rồi set `DATA_FILE=/opt/render/parking-data/parking.json` (xem comment trong `render.yaml`) |
+
+> **⚠️ Restart/redeploy có mất dữ liệu không? CÓ.**
+> Render free tier rebuild container từ Git → mọi file tự tạo trong project (kể cả
+> `parking.json` và `parking.json.bak`) bị xóa. Đã kiểm tra thực tế 30/11/2026:
+> `/api/health/deep` báo `users: 0` sau khi redeploy, dù trước đó đã đăng ký tài khoản.
+> Thiết bị ảo (`VIRTUAL_DEVICE=auto`) vẫn tự chạy nên broker ONLINE và nút vẫn bấm
+> được, nhưng lịch sử (hóa đơn, đặt chỗ, tài khoản) sẽ bắt đầu lại từ đầu.
+> Muốn giữ qua restart → bật Render Disk và đổi `DATA_FILE` như hướng dẫn trong `render.yaml`.
 
 **Kiểm tra phiên bản đang chạy:**
 

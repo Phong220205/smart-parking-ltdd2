@@ -78,5 +78,19 @@ services:
       #  container restart => toan bo lich su (hoa don, dat cho, tai khoan)
       #  bien mat. Bay ghi vao thu muc co ghi (da mount) cua Render.
       #  Backend cung tu tao file .bak de khoi phuc neu file chinh bi hong.
+      #
+      #  [LUU Y QUAN TRONG - da xac minh 30/11/2026]
+      #  Duong dan /opt/render/project/src/... nam TRONG source duoc clone
+      #  lai moi lan deploy => FILE Van BI XOA (nhung deploy truoc do trung
+      #  /api/health/deep bao users:0 du da dang ky tai khoan).
+      #  Cach DUNG: gan Render Disk (Dashboard -> Disk -> New Disk) voi
+      #  mount path /opt/render/parking-data roi mo comment 2 dong duoi day.
+      #  Khi do du lieu (parking.json + .bak) song duoc qua moi restart.
       - key: DATA_FILE
         value: /opt/render/project/src/data/parking.json
+      # - key: DATA_FILE
+      #   value: /opt/render/parking-data/parking.json
+      # disk:
+      #   name: parking-data
+      #   mountPath: /opt/render/parking-data
+      #   sizeGB: 1
