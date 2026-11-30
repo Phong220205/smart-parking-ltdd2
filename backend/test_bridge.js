@@ -71,7 +71,17 @@ client.on("message", (topic, buf) => {
     console.log(d.ok ? "[OK] Bridge -> Broker -> App: " + d.msg : "[FAIL] " + d.msg);
     console.log("\n=== KET QUA: BRIDGE HOAT DONG (2 chieu) ===");
     console.log("Tong message nhan duoc:", got.length);
-    process.exit(d.ok ? 0 : 1);
+
+    // --- Don dep: huy chon vua dat de khong bo chon trong du lieu mau ---
+    if (d.ok) {
+      const cancelReq = "bridge-test-cancel-" + Date.now();
+      client.publish(`parking/booking/${SLOT}/set`, JSON.stringify({
+        slot: SLOT, user: "BRIDGE01", action: "cancel", requestId: cancelReq,
+      }), { qos: 1 });
+      console.log("[CLEANUP] da gui lenh huy chon o " + SLOT);
+    }
+
+    setTimeout(() => process.exit(d.ok ? 0 : 1), 800);
   }
 });
 
