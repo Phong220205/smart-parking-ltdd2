@@ -115,8 +115,10 @@
 | 30 | `app-web-3-lichsu.png` | Tab Lich su: 4 hoa don tinh phi (150p->9.000d, 95p->6.000d, 45p->3.000d, 12p->0d) + lich su dat cho co tag OK |
 | 31 | `app-web-4-thongke.png` | Tab Thong ke: 4 KPI + bieu do cot 7 ngay + doanh thu theo gio + top nguoi dung (ve bang `View`, khong dung thu vien chart) |
 | 32 | `app-web-5-taikhoan.png` | Tab Tai khoan: dang ky / dang nhap bang JWT |
+| 33 | `test-suite-43-43.png` | **Bo kiem thu tu dong 43/43 PASS** - tat ca checkpoint hang tang, nghiep vu dat cho, chong trung, tinh phi, xac thuc, dich vu, dashboard, TLS va do ben du lieu deu PASS |
+| 34 | `du-lieu-ben-vung.png` | **Kiem chung du lieu khong mat**: tao hoa don qua REST API -> tat server bang SIGTERM -> khoi dong lai -> 4 hoa don, 500 lan dat cho, 3 tai khoan van con nguyen |
 
-> **Tong so anh minh chung trong bao cao: 24 anh** (trong `docs/BaoCao_LTDD2_BaiDoXe.docx`).
+> **Tong so anh minh chung trong bao cao: 26 anh** (trong `docs/BaoCao_LTDD2_BaiDoXe.docx`).
 > **Cach chup anh App:** app chay that tren Expo (ban web cua cung ma nguon) voi backend cloud
 > `https://smart-parking-ltdd2.onrender.com`; du lieu sinh boi simulator + broker that, khong nhap tay.
 
