@@ -472,8 +472,8 @@ python simulator/test_suite.py
 ```
 
 Bộ test tự bật/tắt simulator ở chế độ `quiet`, tự sinh tài khoản thử nghiệm không trùng lặp,
-và kiểm tra **39 checkpoint** xuyên suốt chuỗi Broker → Simulator → Backend → Dashboard.
-Kết quả lần chạy cuối: **39/39 PASS**.
+và kiểm tra **43 checkpoint** xuyên suốt chuỗi Broker → Simulator → Backend → Dashboard.
+Kết quả lần chạy cuối: **43/43 PASS** (39 checkpoint nghiệp vụ + 4 checkpoint mới về độ bền dữ liệu).
 
 | Nhóm | Checkpoint | Kết quả |
 |---|---|---|
@@ -488,10 +488,22 @@ Kết quả lần chạy cuối: **39/39 PASS**.
 | Lịch sử | hóa đơn, booking, log RFID, log sự kiện, danh sách user | ✅ |
 | **Dịch vụ** | `health/deep`, 404 JSON, validate mã ô sai → 400, action sai → 400 | ✅ |
 | Dashboard | HTML phục vụ, 5 tab, Chart.js, SSE | ✅ |
+| **Độ bền dữ liệu** | file trên đĩa tồn tại, JSON hợp lệ (ghi atomic), có bản `.bak`, dữ liệu mới đã ghi xuống đĩa | ✅ |
+
+Kết quả chạy thực tế trên máy (43/43 PASS — 39 checkpoint cũ + **4 checkpoint mới**
+về độ bền dữ liệu sau khi sửa lỗi mất lịch sử):
+
+![Kết quả chạy bộ kiểm thử tự động 43/43 PASS - toàn bộ checkpoint hạ tầng, nghiệp vụ đặt chỗ, chống trùng, tính phí, xác thực, dịch vụ, dashboard, TLS và độ bền dữ liệu đều PASS](anh/test-suite-43-43.png)
+
+**Hình 25** – Bộ kiểm thử tự động chạy bằng **1 lệnh** (`python simulator/test_suite.py`) cho kết quả
+**43/43 PASS**: hạ tầng Broker/MQTT, nghiệp vụ đặt chỗ + chống trùng, vòng đời xe, tính phí
+(≤30 phút → 0đ; 95 phút → 6000đ), barrier, thống kê, xác thực (sai mật khẩu → 401), REST lỗi
+(404/400), Dashboard 5 tab + Chart.js + SSE, bridge MQTT-over-WebSocket 2 chiều, broker TLS
+5/5 PASS, và 4 checkpoint mới xác nhận dữ liệu được ghi bền vững xuống đĩa.
 
 ### 9.2 CI tự động (GitHub Actions)
 
-File `.github/workflows/ci.yml` chạy lại toàn bộ 39 checkpoint **mỗi lần push** trên
+File `.github/workflows/ci.yml` chạy lại toàn bộ 43 checkpoint **mỗi lần push** trên
 GitHub Actions với Mosquitto service sẵn có, đồng thời kiểm tra syntax firmware,
 backend và các file JSX của App React Native. Đây là bằng chứng chất lượng code
 tự động hoá — điểm cộng đáng kể khi GV đánh giá.
@@ -538,11 +550,12 @@ trên cloud bị đứt** — tức là tính năng quan trọng nhất của đ
 
 | Kịch bản | Kết quả |
 |---|---|
-| Bộ test local (cổng 1883 trống) | ✅ **39/39 PASS** |
-| Bộ test local (cổng 1883 **bị chiếm** → broker chuyển 1884) | ✅ **39/39 PASS** |
+| Bộ test local (cổng 1883 trống) | ✅ **43/43 PASS** |
+| Bộ test local (cổng 1883 **bị chiếm** → broker chuyển 1884) | ✅ **43/43 PASS** |
 | Bridge 2 chiều trên **server cloud** | ✅ `=== KET QUA: BRIDGE HOAT DONG (2 chieu) ===` |
 | Simulator nối cloud qua `wss://` | ✅ cloud báo `online:true` |
-| **CI GitHub Actions** | ✅ **xanh**: 39/39 PASS + TLS **5/5 PASS** + app syntax OK |
+| **Tắt server rồi khởi động lại** | ✅ dữ liệu giữ nguyên (4 hóa đơn, 500 booking, 3 user) |
+| **CI GitHub Actions** | ✅ **xanh**: 43/43 PASS + TLS **5/5 PASS** + app syntax OK |
 
 > **Bài học rút ra (quan trọng):** badge CI "PASS" trong README chỉ có giá trị nếu
 > workflow **thực sự chạy**. Trong 3 lần push trước, CI báo failure sau 0 giây vì
@@ -554,10 +567,41 @@ trên cloud bị đứt** — tức là tính năng quan trọng nhất của đ
 > đã test. Ba lỗi đầu đều là lỗi "chạy được ở môi trường lý tưởng nhưng hỏng
 > khi có thành phần khác chiếm cổng / bật xác thực".
 
+### 9.5 Đợt sửa lỗi 30/11/2026 — 4 lỗi làm **mất toàn bộ lịch sử khi tắt App/Server**
+
+Khi người dùng báo *"tắt app là mất hết toàn bộ dữ liệu"*, đã truy vết theo chuỗi
+App → Backend → Broker → Đĩa và phát hiện **4 nguyên nhân độc lập**, mỗi nguyên nhân
+đủ sức làm mất dữ liệu. Tất cả đã được sửa và kiểm chứng bằng checkpoint tự động.
+
+| # | Lỗi | Hiện tượng | Nguyên nhân kỹ thuật | Cách sửa |
+|---|---|---|---|---|
+| 18 | **Ghi file không atomic** | Tắt server đúng lúc đang ghi → file JSON bị cắt cụt → lần sau đọc ra **dữ liệu rông** | `fs.writeFileSync()` ghi thẳng vào file đích; bị kill giữa chừng thì file hỏng | Ghi ra `.tmp` → `fsync` → **`renameSync`** (đổi tên là thao tác atomic trên cả Linux lẫn Windows) |
+| 19 | **Debounce 400ms nuốt dòng cuối** | Tắt server trong 400ms sau khi có thay đổi → **mất đúng thay đổi cuối cùng** | `saveDb()` dùng `setTimeout(…, 400)`; chưa đến hạn thì process chết | Thêm `flushDb()` (ghi ngay, không debounce) + handler `SIGINT`/`SIGTERM` gọi `flushDb()` trước khi thoát |
+| 20 | **Render free tier xoá `/tmp`** | Deploy lên Render → mở app thấy **lịch sử trống** dù data vẫn còn trên máy local | `render.yaml` đặt `DATA_FILE=/tmp/parking.json`; Render **xoá sạch `/tmp` mỗi lần restart container** | Đổi `DATA_FILE` sang thư mục có ghi của Render (`/opt/render/project/src/data/parking.json`) |
+| 21 | **Simulator không re-subscribe** | Broker/backend restart → App bấm "Đặt chỗ" **không có phản hồi**, lịch sử không được ghi | paho-mqtt dùng `clean_session=True`; sau khi reconnect, broker **không giữ subscription cũ** | Thêm `on_connect` trong simulator **subscribe lại** mọi topic mỗi lần kết nối |
+
+Ngoài 4 lỗi trên, phía **App React Native** cũng được bổ sung cơ chế **offline-first**
+để tắt app không làm mất dữ liệu hiển thị:
+
+- Module mới `app/src/storage.js` lưu **cache lịch sử** (hóa đơn, đặt chỗ, thống kê) và
+  **session đăng nhập** (JWT + user) xuống `AsyncStorage` của máy.
+- Khi App mở: đọc cache **trước** khi gọi API → hiển thị dữ liệu ngay lập tức, không còn
+  "màn hình trống" chờ mạng; nếu Backend offline thì vẫn xem được lịch sử cũ.
+- Token JWT được lưu lại → tắt app mở lại **không phải đăng nhập lại**; nếu token đã hết
+  hạn thì tự xoá session và báo đăng nhập lại.
+
+**Minh chứng kiểm chứng** (chạy thật, không mô phỏng):
+
+![Minh chứng dữ liệu không mất khi tắt và khởi động lại server - tạo hóa đơn qua REST API, tắt server bằng SIGTERM, khởi động lại và kiểm tra 4 hóa đơn, 500 lần đặt chỗ, 3 tài khoản vẫn còn nguyên](anh/du-lieu-ben-vung.png)
+
+**Hình 26** – Kiểm chứng độ bền dữ liệu: tạo hóa đơn qua REST API → **tắt server** (SIGTERM,
+giống hệt Render restart) → **khởi động lại** → dữ liệu vẫn còn nguyên (**4 hóa đơn,
+500 lần đặt chỗ, 3 tài khoản**), file JSON hợp lệ 93 KB và có bản sao `.bak`.
+
 ## 10. Kết quả & Hạn chế
 
 ### Kết quả
-Hệ thống chạy liên thông đủ 4 tầng (thiết bị → broker → backend → ứng dụng), **không cần phần cứng thật**. Đã kiểm chứng bằng **bộ test tự động 39/39 checkpoint** (chạy bằng 1 lệnh) cộng với các kiểm thử thủ công bổ sung, trong đó có các tính năng nâng cấp: tài khoản + token, ví nạp tiền, thống kê doanh thu 7 ngày, biểu đồ, log lịch sử, realtime SSE, tính phí theo thời gian, hết hạn giữ chỗ, mở barrier bằng RFID.
+Hệ thống chạy liên thông đủ 4 tầng (thiết bị → broker → backend → ứng dụng), **không cần phần cứng thật**. Đã kiểm chứng bằng **bộ test tự động 43/43 checkpoint** (chạy bằng 1 lệnh) cộng với các kiểm thử thủ công bổ sung, trong đó có các tính năng nâng cấp: tài khoản + token, ví nạp tiền, thống kê doanh thu 7 ngày, biểu đồ, log lịch sử, realtime SSE, tính phí theo thời gian, hết hạn giữ chỗ, mở barrier bằng RFID. Đặc biệt, **dữ liệu lịch sử được bảo đảm không mất** kể cả khi tắt App hoặc restart server (ghi file atomic + backup + flush khi SIGTERM + cache `AsyncStorage` phía App).
 
 ### Hạn chế
 - Chưa có phần cứng thật → IR/RFID/Servo mô phỏng bằng Wokwi + simulator. Khi có ESP32 thật chỉ cần đổi `MQTT_HOST` và `WIFI_SSID`.

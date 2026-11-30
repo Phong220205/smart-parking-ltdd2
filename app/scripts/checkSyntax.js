@@ -13,6 +13,8 @@ const files = [
   "src/parkingMqtt.js",
   "src/constants.js",
   "src/utils.js",
+  "src/storage.js",
+  "src/dialog.js",
   "src/hooks/useParking.js",
   "src/components/Tabs.js",
 ];

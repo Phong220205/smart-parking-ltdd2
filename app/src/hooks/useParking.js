@@ -21,6 +21,9 @@ import {
 import * as API from '../api';
 import { BOOKING_TIMEOUT_MS } from '../constants';
 import { formatNumber } from '../utils';
+import {
+  saveCache, loadCache, saveSession, loadSession, clearSession,
+} from '../storage';
 
 export function useParking() {
   const [cfg, setCfg] = useState({ ...DEFAULT_CFG });
@@ -57,7 +60,17 @@ export function useParking() {
       ]);
       if (s) setStats(s);
       setReceipts(r || []); setBookings(b || []); setUsers(u || []);
-    } catch { /* backend chua chay -> bo qua */ }
+
+      // [FIX] "Tat app -> mat lich su": luu cache xuong bo nho tam cua may.
+      //   Khi Backend tam khong phan hoi (offline) hoac App vua mo, ta doc
+      //   lai tu cache de nguoi dung van thay lich su cu.
+      saveCache({
+        stats: s || null,
+        receipts: r || [],
+        bookings: b || [],
+        users: u || [],
+      });
+    } catch { /* backend chua chay -> bo qua, dung du lieu cache */ }
   }, []);
 
   const loadStats = useCallback(async () => {
@@ -128,6 +141,28 @@ export function useParking() {
       API.setApiBase(c.base);
       setCfg(c);
       start(c);
+
+      // [FIX] "Tat app -> mat lich su / mat phien dang nhap"
+      //   Doc cache + session tu bo nho tam TRUOC khi goi API,
+      //   nguoi dung thay du lieu ngay lap tuc (khong choi "man hinh trong").
+      const [cache, sess] = await Promise.all([loadCache(), loadSession()]);
+      if (cache) {
+        if (Array.isArray(cache.receipts)) setReceipts(cache.receipts);
+        if (Array.isArray(cache.bookings)) setBookings(cache.bookings);
+        if (Array.isArray(cache.users)) setUsers(cache.users);
+        if (cache.stats) setStats(cache.stats);
+      }
+      if (sess && sess.token && sess.user) {
+        setToken(sess.token);
+        setUser(sess.user);
+        // Token da het han -> xoa session, khong giu lai trang thai gia
+        try {
+          const me = await API.getMe(sess.token);
+          if (me && me.user) setUser(me.user);
+        } catch {
+          clearSession();
+        }
+      }
     })();
     return () => { try { client.current?.end(); } catch {} };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,8 +214,15 @@ export function useParking() {
     start(c);
   }, [start]);
 
-  const login = useCallback((u, t) => { setUser(u); setToken(t); }, []);
-  const logout = useCallback(() => { setUser(null); setToken(null); }, []);
+  // [FIX] Luu session xuong bo nho tam -> tat app mo lai van con dang nhap.
+  const login = useCallback((u, t) => {
+    setUser(u); setToken(t);
+    saveSession(t, u);
+  }, []);
+  const logout = useCallback(() => {
+    setUser(null); setToken(null);
+    clearSession();
+  }, []);
 
   return {
     // trạng thái

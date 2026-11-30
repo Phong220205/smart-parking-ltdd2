@@ -38,3 +38,5 @@ app/_shoot_*.js
 # log server local (test)
 backend/_srv.log
 backend/_srv.err
+
+_sim.*

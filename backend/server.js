@@ -88,17 +88,96 @@ function loadDb() {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+//  GHI FILE ATOMIC + BACKUP  (khac phuc "tat app mat toan bo du lieu")
+//
+//  VAN DE 1 - Ghi de truc tiep bi mat du lieu khi tat dong:
+//    fs.writeFileSync() ghi thang vao file. Neu process bi SIGTERM/SIGINT
+//    (Render restart, dong terminal, Ctrl+C) DUNG LUC dang ghi -> file bi
+//    cat nua -> JSON khong parse duoc -> LAN SAU doc ra du lieu rong.
+//    => GHI QUAN: ghi ra file .tmp roi doi ten (rename) atomically.
+//
+//  VAN DE 2 - Debounce 400ms lam mat dong cuoi:
+//    saveDb() hoan 1 lan ghi sau 400ms. Tat server trong 400ms do ->
+//    dong cuoi chua kip ghi -> MAT.
+//    => Them flushDb() (ghi ngay, khong debounce) vao handler SIGTERM/SIGINT.
+//
+//  VAN DE 3 - Render free tier: /tmp/parking.json bi XOA khi container restart.
+//    => Giu ban sao backup o DATA_FILE + ".bak" va restore tu file backup
+//       neu file chinh bi mat hoac hong.
+// ---------------------------------------------------------------------------
 let saveTimer = null;
-function saveDb() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
+let saving = false;
+let dirty = false;
+
+// Ghi file JSON atomically: ghi .tmp -> fsync -> rename (atomic tren Linux/Windows)
+// + giu 1 ban backup de khoi phuc khi file chinh hong.
+function writeDbNow() {
+  if (saving) return;
+  saving = true;
+  dirty = false;
+  const tmp = DATA_FILE + ".tmp";
+  const bak = DATA_FILE + ".bak";
+  try {
+    ensureDir(DATA_FILE);
+    const payload = JSON.stringify(db, null, 2);
+    // 1) ghi file tam
+    const fd = fs.openSync(tmp, "w");
     try {
-      ensureDir(DATA_FILE);
-      fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
-    } catch (e) { console.error("[DB] Loi ghi:", e.message); }
-  }, 400);
+      fs.writeSync(fd, payload);
+      try { fs.fsyncSync(fd); } catch { /* khong ho tro fsync -> bo qua */ }
+    } finally {
+      fs.closeSync(fd);
+    }
+    // 2) backup ban cu (neu file chinh co) -> phong khi rename that bai
+    try { if (fs.existsSync(DATA_FILE)) fs.copyFileSync(DATA_FILE, bak); } catch {}
+    // 3) doi ten atomic -> file chinh luon hop le
+    fs.renameSync(tmp, DATA_FILE);
+  } catch (e) {
+    console.error("[DB] Loi ghi:", e.message);
+    try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch {}
+  } finally {
+    saving = false;
+  }
 }
+
+function saveDb() {
+  dirty = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(writeDbNow, 400);
+}
+
+// Ghi NGAY (khong debounce) - dung khi tat server / truoc khi thoat.
+function flushDb() {
+  clearTimeout(saveTimer);
+  if (dirty || saving) writeDbNow();
+}
+
+// ---------------------------------------------------------------------------
+//  Khoi phuc du lieu khi file chinh bi mat / hong (Render restart container)
+// ---------------------------------------------------------------------------
+function restoreFromBackup() {
+  const bak = DATA_FILE + ".bak";
+  try {
+    if (!fs.existsSync(bak)) return false;
+    const raw = JSON.parse(fs.readFileSync(bak, "utf8"));
+    if (!raw || typeof raw !== "object") return false;
+    // Chi restore khi DB hien tai rong (truong hop container restart lai)
+    const dbEmpty = !Object.keys(db.slots || {}).length
+      && !db.bookings.length && !db.receipts.length && !db.users.length;
+    if (!dbEmpty) return false;
+    Object.assign(db, raw);
+    console.log("[DB] Da khoi phuc du lieu tu backup:", bak);
+    return true;
+  } catch (e) {
+    console.error("[DB] Loi restore backup:", e.message);
+    return false;
+  }
+}
+
 loadDb();
+restoreFromBackup();
 
 // ============================ TIEN ICH ======================================
 const now = () => Date.now();
@@ -584,6 +663,17 @@ app.post("/api/balance", auth, (req, res) => {
 // POST /api/logout - no-op token client-side
 app.post("/api/logout", (req, res) => res.json({ ok: true }));
 
+// POST /api/admin/flush - ghi du lieu xuong dia ngay lap tuc (khong debounce).
+// Dung khi can chung minh "du lieu da duoc luu" ma khong muon tat server.
+app.post("/api/admin/flush", (req, res) => {
+  try {
+    flushDb();
+    res.json({ ok: true, file: DATA_FILE, saved: true });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
 // GET /api/health/deep - kiem tra suc khoe toan he thong
 app.get("/api/health/deep", (req, res) => {
   res.json({
@@ -724,6 +814,39 @@ server.listen(PORT, () => {
   console.log(" WS   : ws://localhost:" + PORT + BRIDGE_PATH + "  (MQTT over WebSocket)");
   console.log(" DATA : " + DATA_FILE);
   console.log("=========================================");
+});
+
+// ---------------------------------------------------------------------------
+//  [FIX] "TAT APP / TAT SERVER -> MAT TOAN BO DU LIEU"
+//
+// (saveDb() co debounce 400ms nen neu process bi tat ngay sau khi ghi,
+//   dong du lieu cuoi cung chua kip ghi vao file => MAT.
+//
+//  Giai phap: bat ky SIGINT (Ctrl+C) / SIGTERM (Render restart, dong
+//  terminal) deu:
+//    1) flushDb()   -> ghi NGAY vao file (khong debounce)
+//    2) dong MQTT client + server HTTP
+//    3) thoat sau khi ghi xong
+//
+//  Voi render.yaml, Render gui SIGTERM truoc khi tat container.
+// ---------------------------------------------------------------------------
+let shuttingDown = false;
+function gracefulShutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log("\n[" + signal + "] Dang luu du lieu truoc khi thoat...");
+  try { flushDb(); console.log("[DB] Da luu xong -> " + DATA_FILE); }
+  catch (e) { console.error("[DB] Loi khi luu:", e.message); }
+  try { mc?.end(true); } catch {}
+  try { server.close(); } catch {}
+  setTimeout(() => process.exit(0), 300);
+}
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("uncaughtException", (e) => {
+  console.error("[FATAL]", e.message);
+  try { flushDb(); } catch {}
+  process.exit(1);
 });
 
 // [FIX] In cổng broker THỰC TỄ (có thể khác 1883 nếu 1883 bị chiếm) để

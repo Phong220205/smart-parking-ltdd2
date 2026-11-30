@@ -159,8 +159,8 @@ ESP32 (thật/Wokwi)  ──MQTT 1883──▶  Mosquitto Broker  ──WS 9001�
 - **Barrier tự đóng sau 5 giây**.
 - *Gợi ý hình: sơ đồ luồng booking.*
 
-### Slide 11 – Kiểm thử tự động (39/39 PASS)
-- **Bộ test end-to-end 1 lệnh**: `python simulator/test_suite.py` → `KET QUA: 39/39 PASS`.
+### Slide 11 – Kiểm thử tự động (43/43 PASS)
+- **Bộ test end-to-end 1 lệnh**: `python simulator/test_suite.py` → `KET QUA: 43/43 PASS`.
 - Tự bật/tắt simulator `quiet`, tự sinh tài khoản thử nghiệm không trùng lặp.
 | Nhóm | Checkpoint | KQ |
 |---|---|---|
@@ -174,13 +174,28 @@ ESP32 (thật/Wokwi)  ──MQTT 1883──▶  Mosquitto Broker  ──WS 9001�
 | **Bridge WS** | **App → Broker → App, đúng `requestId`** | ✅ |
 | **Broker TLS** | **MQTT/TLS 8883 + WSS 9002 + client không tin CA bị từ chối** | ✅ |
 | Dashboard | HTML · 5 tab · Chart.js · **SSE realtime** | ✅ |
+| **Độ bền dữ liệu** | File trên đĩa · JSON hợp lệ (atomic) · có `.bak` · dữ liệu mới đã ghi đĩa | ✅ |
 
-- **CI GitHub Actions**: mỗi lần push tự chạy lại 39 checkpoint + kiểm tra syntax firmware/backend/app (5 file JS backend, 3 file Python simulator, 7 file JSX).
-  *Kết quả thực tế trên GitHub: `KET QUA: 39/39 PASS` + `KET QUA TLS: 5/5 PASS` + app syntax OK.*
-- **9 bug đã tìm & sửa**: OLED trắng xanh · lệnh ENTER bị IR ghi đè · nhiễu bounce nút bấm · token JWT sai · barrier không lưu `db.gate` · test SSE đọc theo byte bị treo · test 404 mất mã HTTP · bridge sai thứ tự route · chứng thư thiếu AuthorityKeyIdentifier.
+- **CI GitHub Actions**: mỗi lần push tự chạy lại 43 checkpoint + kiểm tra syntax firmware/backend/app (5 file JS backend, 3 file Python simulator, 9 file JSX).
+  *Kết quả thực tế trên GitHub: `KET QUA: 43/43 PASS` + `KET QUA TLS: 5/5 PASS` + app syntax OK.*
+- **13 bug đã tìm & sửa**: OLED trắng xanh · lệnh ENTER bị IR ghi đè · nhiễu bounce nút bấm · token JWT sai · barrier không lưu `db.gate` · test SSE đọc theo byte bị treo · test 404 mất mã HTTP · bridge sai thứ tự route · chứng thư thiếu AuthorityKeyIdentifier.
 - **4 bug đã tìm & sửa (đợt 17/11/2026)**: bridge thiếu user/password → "Bad username or password" (FAIL cả trên cloud) · backend nối nhầm broker khi cổng 1883 bị chiếm · simulator không bật TLS khi nối `wss://` cloud · log trùng do đăng ký listener lặp.
-- **3 lỗi CI**: workflow YAML không parse (dấu `:` trong tên step) → **chưa từng chạy checkpoint nào** · file `passwd` quyền 600 → Permission denied · backend dùng nhầm broker nội bộ → bỏ qua test TLS.
-  → **CI hiện xanh thật: 39/39 PASS + TLS 5/5 PASS.**
+- **4 bug đã tìm & sửa (đợt 30/11/2026 — mất lịch sử)**: ghi file không atomic → file JSON hỏng khi tắt đúng lúc ghi · debounce 400ms nuốt dòng cuối · Render free tier xoá `/tmp` mỗi lần restart · simulator không re-subscribe sau reconnect (MQTT clean session).
+  → **CI hiện xanh thật: 43/43 PASS + TLS 5/5 PASS.**
+
+![Ket qua bo kiem thu tu dong 43/43 PASS - tat ca checkpoint hang tang, nghiep vu dat cho, chong trung, tinh phi, xac thuc, dich vu, dashboard, TLS va do ben du lieu deu PASS](anh/test-suite-43-43.png)
+
+### Slide 11b – Đảm bảo dữ liệu không mất khi tắt App/Server
+- **Vấn đề**: tắt app là mất hết lịch sử (hóa đơn, đặt chỗ, tài khoản).
+- **4 nguyên nhân độc lập** đều đã sửa:
+  1. Ghi file **không atomic** → dùng `.tmp` + `fsync` + `rename` (atomic).
+  2. **Debounce 400ms** nuốt dòng cuối → thêm `flushDb()` + handler `SIGINT`/`SIGTERM`.
+  3. Render free tier **xoá `/tmp`** khi restart → đổi `DATA_FILE` sang thư mục có ghi.
+  4. Simulator **không re-subscribe** sau reconnect (MQTT clean session) → `on_connect` subscribe lại.
+- **Phía App**: module `storage.js` lưu **cache lịch sử** + **session JWT** vào `AsyncStorage` → tắt app mở lại vẫn xem lịch sử, không phải đăng nhập lại.
+- **Kiểm chứng**: tạo hóa đơn → tắt server (SIGTERM) → khởi động lại → **4 hóa đơn, 500 booking, 3 user vẫn còn nguyên**.
+
+![Minh chung du lieu khong mat khi tat va khoi dong lai server - tao hoa don qua REST API, tat server bang SIGTERM, khoi dong lai va kiem tra 4 hoa don, 500 lan dat cho, 3 tai khoan van con nguyen](anh/du-lieu-ben-vung.png)
 
 ![Serial Monitor Wokwi - log kết nối MQTT và trạng thái 6 ô được cập nhật mỗi giây](anh/wokwi-serial2.png)
 

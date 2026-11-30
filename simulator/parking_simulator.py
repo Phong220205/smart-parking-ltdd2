@@ -314,6 +314,26 @@ def beat_loop():
 
 # ------------------------------- MAIN ----------------------------------------
 client.on_message = on_message
+
+# [FIX] RE-SUBSCRIBE KHI RECONNECT
+#   paho-mqtt mac dinh clean_session=True => khi mat ket noi va ket noi lai,
+#   broker KHONG giu lai subscription cu (theo MQTT 3.1.1 clean session).
+#   => Simulator sau khi backend/broker restart se KHONG nhan duoc lenh
+#      "parking/booking/+/set" nua => App bam "Dat cho" khong phan hoi,
+#      lich su khong duoc ghi => co cam giac "mat du lieu".
+#   Giai phap: kiem tra lai subscribe moi khi on_connect chay lai.
+def on_connect(c, u, flags, rc, props=None):
+    if rc == 0:
+        c.subscribe("parking/booking/+/set", qos=1)
+        c.subscribe("parking/gate/barrier/cmd", qos=1)
+        c.publish("parking/system/status", json.dumps({"online": True}), qos=1, retain=True)
+        for s in SLOTS:
+            pub_slot(s)
+        pub_snapshot(); pub_gate()
+        print(f"[SIM] Connected + subscribed ({flags})")
+
+client.on_connect = on_connect
+
 try:
     if args.ws:
         # WebSocket: chi can goi connect() (khong co host/port cho paho 2.x).

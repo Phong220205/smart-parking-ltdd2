@@ -58,5 +58,10 @@ services:
         value: smart-parking-ltdd2-jwt-secret-2026
       - key: ADMIN_PASS
         value: admin123
+      # [FIX] Luu du lieu BEN VUNG tren Render.
+      #  Truoc day: /tmp/parking.json -> Render free tier XOA /tmp moi khi
+      #  container restart => toan bo lich su (hoa don, dat cho, tai khoan)
+      #  bien mat. Bay ghi vao thu muc co ghi (da mount) cua Render.
+      #  Backend cung tu tao file .bak de khoi phuc neu file chinh bi hong.
       - key: DATA_FILE
-        value: /tmp/parking.json
+        value: /opt/render/project/src/data/parking.json

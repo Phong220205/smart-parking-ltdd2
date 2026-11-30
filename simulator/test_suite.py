@@ -25,6 +25,10 @@ MQTT_PASS = os.environ.get("MQTT_PASS", "app123")
 SIM_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "parking_simulator.py")
 UNIQ = str(int(time.time()))[-6:]
 
+# [FIX] Moc thoi gian bat dau lan chay - dung de loc CHI du lieu sinh ra
+#   trong lan chay nay (tranh kiem tra bi anh huong boi du lieu cu con trong DB).
+RUN_START = int(time.time() * 1000)
+
 results = []
 
 # Cache cong broker thuc te cua backend (lay tu /api/health).
@@ -247,7 +251,11 @@ def main():
     check("POST /api/exit (xe ra)", r.get("ok"))
     time.sleep(3)
     rec = get("/api/receipts?limit=20")
-    r1 = [x for x in rec if x.get("slot") == "P1"]
+    # [FIX] CHI loc hoa don P1 SINH RA TRONG LAN CHAY NAY.
+    #   Truoc day lay tat ca hoa don P1 da co trong DB => du lieu cu (fee 6000)
+    #   lam check "phi <= 30 phut = 0 dong" FAIL du du lieu cu chua duoc xoa.
+    #   => Loc theo RUN_START (timestamp bat dau lan chay).
+    r1 = [x for x in rec if x.get("slot") == "P1" and (x.get("ts") or 0) >= RUN_START]
     check("Phat sinh hoa don P1", len(r1) >= 1, f"{len(r1)} hoa don")
     check("Tinh phi <= 30 phut = 0 dong",
           all(x.get("fee") == 0 for x in r1) if r1 else False,
@@ -391,6 +399,34 @@ def main():
         resp.close()
     except Exception as e:
         check("SSE /api/stream tra du lieu", False, str(e))
+
+    # ---------------------------------------------------------------------------
+    #  [NEW] BAO DAM DU LIEU BEN VUNG - khong mat khi tat server
+    #  Kiem tra file du lieu tren dia + file backup .bak ton tai va doc duoc.
+    #  (Đây là bằng chứng cho lỗi "tắt app là mất toàn bộ lịch sử")
+    # ---------------------------------------------------------------------------
+    try:
+        data_file = os.environ.get("DATA_FILE") or os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "data", "parking.json")
+        data_file = os.path.abspath(data_file)
+        exists = os.path.exists(data_file)
+        check("File du lieu ton tai tren dia", exists, data_file)
+        if exists:
+            with open(data_file, "r", encoding="utf-8") as f:
+                saved = json.load(f)          # JSON hop le => khong bi cat nua
+            check("File du lieu JSON hop le (ghi atomic)", isinstance(saved, dict),
+                  f"{len(saved.get('receipts', []))} hoa don, {len(saved.get('bookings', []))} dat cho")
+            bak = data_file + ".bak"
+            check("File backup .bak ton tai", os.path.exists(bak), bak)
+            # So sanh du lieu vua sinh (receipts) co nam trong file da luu khong
+            rec_now = get("/api/receipts?limit=200")
+            saved_ts = [x.get("ts") for x in saved.get("receipts", [])]
+            missing = [x for x in rec_now if (x.get("ts") or 0) not in saved_ts]
+            check("Du lieu vua sinh da duoc ghi xuong dia",
+                  len(missing) == 0,
+                  f"{len(rec_now)} receipts, thieu {len(missing)}")
+    except Exception as e:
+        check("File du lieu ton tai tren dia", False, str(e))
 
     total = len(results)
     passed = sum(1 for _, ok, _ in results if ok)

@@ -19,7 +19,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "docs" / "BaoCao_LTDD2_BaiDoXe.md"
-OUT = ROOT / "docs" / "BaoCao_LTDD2_BaiDoXe.docx"
+OUT = ROOT / "docs" / (sys.argv[1] if len(sys.argv) > 1 else "BaoCao_LTDD2_BaiDoXe.docx")
 IMG_DIR = ROOT / "docs" / "anh"
 
 ACCENT = RGBColor(0x09, 0x84, 0xE3)
