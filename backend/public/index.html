@@ -140,8 +140,8 @@
         </div>
       </div>
       <div class="card">
-        <div class="card-head"><h3>Top người dùng</h3></div>
-        <canvas id="chartUsers" height="150"></canvas>
+        <div class="card-head"><h3>Top người dùng</h3><span class="hint">Số lượt xe theo tài khoản</span></div>
+        <canvas id="chartUsers" height="220"></canvas>
       </div>
     </section>
 
@@ -325,16 +325,43 @@ function renderCharts(d){
   const data=d.days.map(x=>x.revenue);
   if(window.cR) window.cR.destroy();
   window.cR=new Chart($('chartRevenue'),{type:'bar',data:{labels,datasets:[{label:'Doanh thu (đ)',data,backgroundColor:cssVar('--accent'),borderRadius:6}]},
-    options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:C.grid},ticks:{color:C.tick}},x:{grid:{display:false},ticks:{color:C.tick}}}}});
+    options:{plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:(c)=>fmtMoney(c.parsed.y)}}},
+      scales:{y:{beginAtZero:true,grid:{color:C.grid},ticks:{color:C.tick,callback:(v)=>v>=1000?(v/1000)+'k':v}},x:{grid:{display:false},ticks:{color:C.tick}}}}});
   if(window.cH) window.cH.destroy();
   window.cH=new Chart($('chartHour'),{type:'line',data:{labels:d.byHour.map((_,i)=>i+':00'),
       datasets:[{label:'Doanh thu theo giờ',data:d.byHour,borderColor:cssVar('--ok'),backgroundColor:cssVar('--ok-soft'),fill:true,tension:.35,pointRadius:0}]},
-    options:{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,grid:{color:C.grid},ticks:{color:C.tick}},x:{grid:{display:false},ticks:{color:C.tick}}}}});
+    options:{plugins:{legend:{display:false},
+      tooltip:{callbacks:{label:(c)=>fmtMoney(c.parsed.y)}}},
+      scales:{y:{beginAtZero:true,grid:{color:C.grid},ticks:{color:C.tick,callback:(v)=>v>=1000?(v/1000)+'k':v}},x:{grid:{display:false},ticks:{color:C.tick,callback:(v)=>v%3===0?v:''}}}}});
   if(window.cU) window.cU.destroy();
-  window.cU=new Chart($('chartUsers'),{type:'doughnut',
-    data:{labels:d.topUsers.map(x=>x.user),datasets:[{data:d.topUsers.map(x=>x.sessions),backgroundColor:['#38BDF8','#34D399','#FBBF24','#FB7185','#818CF8','#22D3EE','#F472B6','#A3E635','#F97316','#64748B'],borderWidth:0}]},
-    options:{plugins:{legend:{position:'right',labels:{color:C.text,boxWidth:10,usePointStyle:true}}}}});
+  window.cU=new Chart($('chartUsers'),{
+    type:'bar',
+    data:{
+      labels:d.topUsers.map(x=>x.user),
+      datasets:[{
+        label:'Số lượt xe',
+        data:d.topUsers.map(x=>x.sessions),
+        backgroundColor:d.topUsers.map((_,i)=>USER_COLORS[i%USER_COLORS.length]),
+        borderRadius:6,
+        borderSkipped:false,
+        barThickness:22,
+      }]
+    },
+    options:{
+      indexAxis:'y',
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{label:(c)=>` ${c.parsed.x} lượt xe`}}
+      },
+      scales:{
+        x:{beginAtZero:true,grid:{color:C.grid},ticks:{color:C.tick,precision:0}},
+        y:{grid:{display:false},ticks:{color:C.text,font:{weight:'700'}}}
+      }
+    }
+  });
 }
+const USER_COLORS=['#38BDF8','#34D399','#FBBF24','#FB7185','#818CF8','#22D3EE','#F472B6','#A3E635','#F97316','#64748B'];
 function cssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 
 async function loadHistory(){
