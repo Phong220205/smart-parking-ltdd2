@@ -911,8 +911,23 @@ app.use((err, req, res, next) => {
   res.status(500).json({ ok: false, error: "Loi may chu" });
 });
 
-app.get("/", (req, res) => res.sendFile(path.join(__dirname, "public", "index.html")));
-app.use(express.static(path.join(__dirname, "public")));
+// [FIX] index.html luon tai ban moi (khong cache) - vi no tro toi file CSS/JS
+//   bang duong dan co ?v=..., nhung van nen tat cache cho HTML de moi thay doi
+//   duoc ap dung ngay.
+app.get("/", (req, res) => {
+  res.set("Cache-Control", "no-cache, no-store, must-revalidate");
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+// File tinh (css/js/anh): cache lai 1 gio cho nhanh, duong dan co ?v= nen
+// moi phien ban la duong dan khac -> trinh duyet tai lai dung.
+app.use(express.static(path.join(__dirname, "public"), {
+  maxAge: "1h",
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith(".html")) {
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    }
+  },
+}));
 
 const server = http.createServer(app);
 // Khi co broker noi bo -> /mqtt tro thang vao broker (co xac thuc + ACL)

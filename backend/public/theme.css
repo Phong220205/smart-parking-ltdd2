@@ -91,6 +91,16 @@ code{font-family:Consolas,Monaco,monospace;font-size:.86em;background:var(--surf
 .kpi small{display:block;font-size:11px;color:var(--text-faint);margin-top:2px}
 
 /* ================= TABS ================= */
+/* [FIX - NGUYEN NHAN GOC "BAM TAB KHONG DUOC"]
+   Khi viet lai giao dien, khoi <style> cua ban goc chua:
+       .page{display:none} .page.act{display:block}
+   da bi XOA nhung quy tac do lai CHUA duoc dua sang theme.css.
+   => Tat ca 5 tab cung hien mot luc (khong an), nen bam tab khong doi gi.
+   => Bo sung day: chi tab dang "act" moi duoc hien.
+*/
+.page{display:none}
+.page.act{display:block}
+
 .tabs{
   display:flex;gap:6px;margin:18px 0 14px;flex-wrap:wrap;
   background:var(--surface);border:1px solid var(--border-soft);

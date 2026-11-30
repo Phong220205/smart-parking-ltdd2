@@ -5,7 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bãi Đỗ Xe Thông Minh – Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="theme.css">
+<!-- [FIX] them ?v=... de trinh duyet LUON tai ban CSS moi (tranh cache cu)
+     Khi sua CSS ma khong doi duong dan, trinh duyet van dung ban cache ->
+     nguoi dung thay "sua ma khong an" / "bam khong duoc". -->
+<link rel="stylesheet" href="theme.css?v=20261130b">
 </head>
 <body>
 <div class="app">
@@ -215,8 +218,8 @@
   </footer>
 </div>
 
-<script src="theme.js"></script>
-<script src="map.js"></script>
+<script src="theme.js?v=20261130b"></script>
+<script src="map.js?v=20261130b"></script>
 <script>
 let base='';
 function apiBase(){ return document.getElementById('api').value.trim(); }
