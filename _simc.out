@@ -1,0 +1,7 @@
+[WS] MQTT-over-WebSocket -> wss://smart-parking-ltdd2.onrender.com/mqtt (path=/mqtt, tls=True)
+[SIM] Connected + subscribed ({'session present': 0})
+=======================================================
+[SIM] Chay mode=quiet - Broker localhost:1883
+[SIM] Enter: RFID:xxx | BOOK:P1:SV01 | CANCEL:P1:SV01 | ENTER:P1:SV01 | EXIT:P1 | STAY:P1:45
+=======================================================
+[SIM] quiet mode: dung yen de App dieu khien.

@@ -64,11 +64,14 @@ export function useParking() {
       // [FIX] "Tat app -> mat lich su": luu cache xuong bo nho tam cua may.
       //   Khi Backend tam khong phan hoi (offline) hoac App vua mo, ta doc
       //   lai tu cache de nguoi dung van thay lich su cu.
+      //   CHI cache khi du lieu thuc su hop le (Array / Object co nghia),
+      //   tranh cache nham response loi (HTML) lam App hong o lan mo sau.
+      const validStats = s && typeof s === 'object' && !s.error && Array.isArray(s.days);
       saveCache({
-        stats: s || null,
-        receipts: r || [],
-        bookings: b || [],
-        users: u || [],
+        stats: validStats ? s : null,
+        receipts: Array.isArray(r) ? r : [],
+        bookings: Array.isArray(b) ? b : [],
+        users: Array.isArray(u) ? u : [],
       });
     } catch { /* backend chua chay -> bo qua, dung du lieu cache */ }
   }, []);
@@ -150,7 +153,11 @@ export function useParking() {
         if (Array.isArray(cache.receipts)) setReceipts(cache.receipts);
         if (Array.isArray(cache.bookings)) setBookings(cache.bookings);
         if (Array.isArray(cache.users)) setUsers(cache.users);
-        if (cache.stats) setStats(cache.stats);
+        // Chi dung stats da cache khi no HOP LE (co du lieu 7 ngay),
+        // tranh StatsTab crash khi cache rong/hop le khong.
+        if (cache.stats && !cache.stats.error && Array.isArray(cache.stats.days)) {
+          setStats(cache.stats);
+        }
       }
       if (sess && sess.token && sess.user) {
         setToken(sess.token);

@@ -197,6 +197,17 @@ ESP32 (thật/Wokwi)  ──MQTT 1883──▶  Mosquitto Broker  ──WS 9001�
 
 ![Minh chung du lieu khong mat khi tat va khoi dong lai server - tao hoa don qua REST API, tat server bang SIGTERM, khoi dong lai va kiem tra 4 hoa don, 500 lan dat cho, 3 tai khoan van con nguyen](anh/du-lieu-ben-vung.png)
 
+### Slide 11c – App offline-first: tắt app vẫn không mất lịch sử
+- **Vấn đề**: App bị Android kill / người dùng đóng app → mất trạng thái trong RAM.
+- **Giải pháp**: module `app/src/storage.js` lưu cache lịch sử + session JWT vào **AsyncStorage**.
+- App đọc cache **trước** khi gọi API → hiển thị dữ liệu ngay, không còn "màn hình trống".
+- Backend offline → vẫn xem được lịch sử cũ; token hết hạn → tự báo đăng nhập lại.
+- **Minh chứng**: tắt App → mở lại với Backend offline → lịch sử **5 lượt xe / 18.000đ** vẫn nguyên, vẫn *"Đã đăng nhập – CLOUD01"*.
+
+![Minh chung co che cache cuc bo cua App React Native - AsyncStorage luu 3 khoa gom cau hinh, cache lich su 5 hoa don va session JWT, khi tat app mo lai voi Backend offline van hien thi du lich su va van dang nhap](anh/app-cache-offline.png)
+
+![Man hinh tab Lich su cua App khi Backend offline nhung du lieu van hien thi day du tu cache AsyncStorage voi 5 luot xe va tong phi 18.000d](anh/app-web-offline-cache.png)
+
 ![Serial Monitor Wokwi - log kết nối MQTT và trạng thái 6 ô được cập nhật mỗi giây](anh/wokwi-serial2.png)
 
 ### Slide 12 – Kết luận & hướng phát triển

@@ -400,15 +400,15 @@ Hình 21 – Thao tác **đặt chỗ**: chọn ô P2 → App gửi lệnh `book
 
 ![Ket qua dat cho o P2 tren ung dung di dong, o chuyen mau vang ban dat voi ma SV01](anh/app-web-2b-dat-cho-ket-qua.png)
 
-Hình 22 – Tab **🧾 Lịch sử**: KPI tổng phí & lượt xe, bảng hóa đơn tính phí (95 phút → **6.000đ**, 45 phút → 3.000đ, 12 phút → 0đ, 150 phút → 9.000đ) và lịch sử đặt chỗ với thẻ trạng thái:
+Hình 22 – Tab **🧾 Lịch sử**: KPI tổng phí & lượt xe (**5 lượt · 18.000đ**), bảng hóa đơn tính phí (150 phút → **9.000đ**, 95 phút → 6.000đ, 45 phút → 3.000đ, 12 phút → 0đ, 1 phút → 0đ) và lịch sử đặt chỗ với thẻ trạng thái:
 
 ![Tab Lich su cua ung dung di dong voi bang hoa don tinh phi va lich su dat cho](anh/app-web-3-lichsu.png)
 
-Hình 23 – Tab **📊 Thống kê**: 4 KPI (doanh thu hôm nay, tổng doanh thu, lượt xe, ô trống), biểu đồ cột doanh thu 7 ngày, biểu đồ doanh thu theo giờ và thanh ngang top người dùng — **tất cả vẽ bằng `View`**, không dùng thư viện chart:
+Hình 23 – Tab **📊 Thống kê**: 4 KPI (doanh thu hôm nay **18.000đ**, tổng doanh thu 18.000đ, lượt xe 5, ô trống 6/6), biểu đồ cột doanh thu 7 ngày, biểu đồ doanh thu theo giờ và thanh ngang top người dùng — **tất cả vẽ bằng `View`**, không dùng thư viện chart:
 
 ![Tab Thong ke cua ung dung di dong voi 4 KPI va 3 bieu do ve bang View](anh/app-web-4-thongke.png)
 
-Hình 24 – Tab **👤 Tài khoản**: đăng ký / đăng nhập bằng JWT, xem thông tin tài khoản, số dư ví và lịch sử cá nhân:
+Hình 24 – Tab **👤 Tài khoản**: đăng ký / đăng nhập bằng JWT (ảnh chụp **sau khi đăng nhập thành công** với tài khoản `CLOUD01` – Nguyễn Văn A – biển số 51A-111.22), xem thông tin tài khoản, số dư ví và lịch sử cá nhân:
 
 ![Tab Tai khoan cua ung dung di dong voi form dang nhap va dang ky](anh/app-web-5-taikhoan.png)
 
@@ -597,6 +597,26 @@ Ngoài 4 lỗi trên, phía **App React Native** cũng được bổ sung cơ ch
 **Hình 26** – Kiểm chứng độ bền dữ liệu: tạo hóa đơn qua REST API → **tắt server** (SIGTERM,
 giống hệt Render restart) → **khởi động lại** → dữ liệu vẫn còn nguyên (**4 hóa đơn,
 500 lần đặt chỗ, 3 tài khoản**), file JSON hợp lệ 93 KB và có bản sao `.bak`.
+
+**Minh chứng phía App React Native** — cơ chế offline-first bằng `AsyncStorage`:
+
+![Minh chứng cơ chế cache cục bộ của App React Native - AsyncStorage lưu 3 khóa gồm cấu hình, cache lịch sử 5 hóa đơn và session JWT, khi tắt app mở lại với Backend offline vẫn hiển thị đủ lịch sử và vẫn đăng nhập](anh/app-cache-offline.png)
+
+**Hình 27** – Cơ chế cache cục bộ của App: `AsyncStorage` lưu 3 khóa (`parking_cfg` cấu hình,
+`parking_cache_v1` gồm **5 hóa đơn / 9 lần đặt chỗ / 1 tài khoản / doanh thu 18.000đ**,
+`parking_session_v1` gồm JWT + thông tin user `CLOUD01`). Khi **tắt App rồi mở lại với
+Backend offline (mất Internet)**, tab "Lịch sử" vẫn hiển thị đủ 5 hóa đơn (0đ · 3.000đ ·
+9.000đ · 6.000đ · 0đ) và tab "Tài khoản" vẫn báo *"Đã đăng nhập – Cloud User"* — **không phải
+đăng nhập lại**.
+
+![Man hinh tab Lich su cua App khi Backend offline nhung du lieu van hien thi day du tu cache AsyncStorage voi 5 luot xe va tong phi 18.000d](anh/app-web-offline-cache.png)
+
+**Hình 28** – Tab "Lịch sử" của App khi **Backend offline** nhưng dữ liệu vẫn hiển thị đầy đủ
+từ cache `AsyncStorage`: **5 lượt xe / 18.000đ tổng phí**, với 5 hóa đơn tương ứng
+(12 phút → 0đ, 45 phút → 3.000đ, 150 phút → 9.000đ, 95 phút → 6.000đ, 1 phút → 0đ).
+Đây là minh chứng trực quan cho cơ chế **offline-first**: dữ liệu từ server luôn là nguồn
+sự thật, còn cache cục bộ bảo đảm người dùng **không bao giờ mất lịch sử** khi mạng chập chờn
+hoặc server đang khởi động lại.
 
 ## 10. Kết quả & Hạn chế
 

@@ -25,6 +25,13 @@ async function req(path, opts = {}) {
   let data;
   try { data = JSON.parse(text); } catch { data = { ok: false, error: text }; }
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  // [FIX] Backend tra ve 200 nhung body la HTML (vi du: chua cau hinh Link
+  //   server -> request ra chinh trang app -> nhan ve index.html).
+  //   Neu khong check o day, App se coi do la du lieu hop le va CACHE lai ->
+  //   moi lan mo App lai thay "Lich su" loi/hong.
+  if (data && data.ok === false && typeof data.error === 'string') {
+    throw new Error(data.error || 'Response khong hop le');
+  }
   return data;
 }
 
