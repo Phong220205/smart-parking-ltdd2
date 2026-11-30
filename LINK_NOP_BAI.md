@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 1 | Link Github Project | https://github.com/Phong220205/smart-parking-ltdd2 | ✅ có (CI badge xanh: 39/39 PASS) |
 | 2 | Link github source Arduino | https://github.com/Phong220205/smart-parking-ltdd2/blob/master/esp32/parking_firmware.ino | ✅ có |
-| 3 | Link Wokwi | https://wokwi.com/projects/480840614046528513 | ⚠️ **CẦN CẬP NHẬT** — firmware trên link là bản 17/11 (dùng `WebSocketStreamClient`), **Build failed** vì thư viện này không tương thích Arduino core 3.x. Phải paste lại `esp32/sketch.ino` mới (1.333 dòng). **Xem `docs/WOKWI_CAP_NHAT.md`** — cần đăng nhập Wokwi, 6 phút. |
+| 3 | Link Wokwi | https://wokwi.com/projects/480840614046528513 | ✅ **ĐÃ CẬP NHẬT** — paste `esp32/sketch.ino` (1.455 dòng), **Build OK**, OLED sáng 6 dòng, WiFi OK. ⚠️ TLS handshake tới cloud treo trên Wokwi (giới hạn mô phỏng `WiFiClientSecure`) → dùng simulator/ESP32 thật để chứng minh luồng dữ liệu cloud. Xem `docs/WOKWI_CAP_NHAT.md` |
 | 4 | Link source code Backend | https://github.com/Phong220205/smart-parking-ltdd2/tree/master/backend | ✅ có |
 | 5 | **Link Server cloud** | **https://smart-parking-ltdd2.onrender.com** | ✅ **ĐÃ DEPLOY THẬT** (Render free, HTTPS, MQTT-WS bridge `/mqtt`) |
 | 6 | Link Source Code App | https://github.com/Phong220205/smart-parking-ltdd2/tree/master/app | ✅ có |

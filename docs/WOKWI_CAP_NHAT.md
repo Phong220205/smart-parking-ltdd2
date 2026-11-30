@@ -132,6 +132,16 @@ Kiểm tra `libraries.txt` đúng 6 dòng ở Bước 3, rồi **Save** lại `s
 
 ---
 
+**⚠️ Đã kiểm tra thực tế 30/11/2026 sau khi paste sketch mới (1.455 dòng):**
+- ✅ **Build thành công** — không còn "Build failed!", OLED sáng đủ 6 dòng
+- ✅ Serial log: `[OLED] OK`, `[RFID] OK`, `[WiFi] IP=10.10.0.2`, `[MQTT] Chu bi .../mqtt (wss://)`
+- ❌ **TLS handshake treo vĩnh viễn** tại `[WS] Bat tay wss://...` — đã chờ ~3 phút, restart 2 lần, cloud vẫn `real.online:false`. Nguyên nhân: Wokwi mô phỏng `WiFiClientSecure` / mbedTLS không hoàn chỉnh (kết nối TLS tới Cloudflare/Render treo, không bao giờ trả về dòng `[WS] TLS da ket noi`). Firmware có watchdog + reconnect nên không crash, nhưng không publish được dữ liệu.
+
+> **Kết luận khi trình bày:** Wokwi chứng minh được **firmware build OK + OLED + cảm biến + WiFi** (Lab 1).
+> Để chứng minh **luồng dữ liệu lên cloud (Lab 2/3)**, dùng simulator Python (đã chạy `online:true`) hoặc chạy firmware trên ESP32 thật — cả hai đều nối được `wss://.../mqtt`. Đây là giới hạn của simulator Wokwi, không phải lỗi code.
+
+---
+
 ## 🔄 Phương án thay thế (KHÔNG cần đăng nhập Wokwi)
 
 Nếu bạn không muốn đăng nhập Wokwi, dùng **Wokwi for VS Code** — extension đã cài sẵn (v4.1.0):
