@@ -24,6 +24,7 @@
       <div class="live-chips">
         <span id="conn" class="chip chip-off"><i></i><span>Đang nối…</span></span>
         <span id="mqtt" class="chip chip-ghost">Broker: —</span>
+        <span id="deviceChip" class="chip chip-ghost" title="Nguồn thiết bị đang cung cấp dữ liệu">Thiết bị: —</span>
       </div>
       <button id="themeBtn" class="icon-btn" title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện">
         <span class="theme-ico">☀️</span>
@@ -259,6 +260,29 @@ document.querySelectorAll('.tab').forEach(b=>{
 
 // --------------------------- LOAD DU LIEU ----------------------------------
 let LAST_SLOTS = {};
+
+// [THIET BI] Hien thi nguon du lieu dang chay: ESP32 that hay thiet bi ao.
+//   - "ESP32"     : co thiet bi that (Wokwi / simulator) ket noi
+//   - "Thiết bị ảo": backend tu mo phong (dung khi deploy cloud khong co ESP32)
+// Muc dich: nguoi dung biet ngay du lieu dang tu dau ve -> cham doan nhanh.
+let DEVICE_CHIP_CACHE='';
+async function loadDeviceChip(){
+  const el=$('deviceChip'); if(!el) return;
+  try{
+    const r=await fetch(base+'/api/device'); const d=await r.json();
+    let txt='Thiết bị: —', cls='chip chip-ghost';
+    if(d.real && d.real.online && d.real.lastSeenSecAgo!==null && d.real.lastSeenSecAgo<90){
+      txt = 'ESP32 ('+d.real.lastSeenSecAgo+'s)'; cls='chip chip-on';
+    } else if(d.virtual && d.virtual.enabled){
+      txt = d.virtual.active ? 'Thiết bị ảo' : 'Thiết bị ảo (chờ)';
+      cls = d.virtual.active ? 'chip chip-on' : 'chip chip-ghost';
+    }
+    // Chi cap nhat DOM khi thay doi -> giam so lan render
+    const key=txt+'|'+cls;
+    if(key!==DEVICE_CHIP_CACHE){ DEVICE_CHIP_CACHE=key; el.textContent=txt; el.className=cls; }
+  }catch(e){ /* backend chua co /api/device -> bo qua */ }
+}
+
 async function load(){
   base=apiBase();
   try{
@@ -267,6 +291,8 @@ async function load(){
     $('conn').querySelector('span').textContent=d.online?'Broker ONLINE':'Broker OFFLINE';
     $('mqtt').className='chip '+(d.online?'chip-on':'chip-off');
     $('mqtt').textContent='Backend: '+(d.online?'đang kết nối':'mất kết nối');
+    // Chip nguon thiet bi (thiet bi that ESP32 hay thiet bi ao trong backend)
+    loadDeviceChip();
     const ids=Object.keys(d.slots||{});
     const free=ids.filter(k=>!d.slots[k].occupied).length;
     $('kFree').textContent = `${free}/${ids.length}`;
@@ -392,29 +418,51 @@ async function loadUsers(){
 }
 
 // --------------------------- HANH DONG -------------------------------------
+// [FIX] Cac nut da "khong duoc" vi khong hien thi phan hoi.
+//   -> Moi lenh deu goi fetch + doc JSON + ghi vao Log he thong.
+//   -> Neu loi mang/API -> bat loi ra thay vi im lang (im lang = nguoi dung
+//      tuong "bam khong duoc").
+//   -> Sau khi gui, cho mot khoang ngan de thiet bi xu ly roi moi tai lai
+//      du lieu (thay vi tai ngay -> thay doi khong kip thay hien).
+async function postApi(path, body, label){
+  try{
+    const r=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(body)});
+    let d={};
+    try{ d=await r.json(); }catch(e){ d={}; }
+    if(!r.ok || d.ok===false){
+      const msg=d.error||d.reason||('HTTP '+r.status);
+      log(`${label} → LỖI: ${msg}`);
+      return {ok:false,error:msg};
+    }
+    log(`${label} → OK`);
+    return {ok:true,data:d};
+  }catch(e){
+    log(`${label} → LỖI mạng: ${e.message}`);
+    return {ok:false,error:e.message};
+  }
+}
 async function book(slot,action){
   const my=$('myId').value.trim()||'SV01';
-  const r=await fetch(base+'/api/booking',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({slot,user:my,action,requestId:String(Date.now())})});
-  const d=await r.json(); log(`Đặt ${slot} ${action} → ${d.ok?'OK':'LỖI: '+(d.error||d.reason||'')}`); setTimeout(load,700);
+  await postApi('/api/booking',{slot,user:my,action,requestId:String(Date.now())},
+    `Đặt ${slot} ${action==='reserve'?'(đặt chỗ)':'(hủy)'}`);
+  setTimeout(load,900);
 }
 async function gate(cmd){
   const my=$('myId').value.trim()||'SV01';
-  await fetch(base+'/api/gate',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({cmd,by:my,requestId:String(Date.now())})});
-  log('Barrier '+cmd); setTimeout(load,700);
+  await postApi('/api/gate',{cmd,by:my,requestId:String(Date.now())},
+    `Barrier ${cmd==='OPEN'?'MỞ':'ĐÓNG'}`);
+  setTimeout(load,900);
 }
 async function enterSlot(slot){
   const my=$('myId').value.trim()||'SV01';
-  await fetch(base+'/api/enter',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({slot,user:my,requestId:String(Date.now())})});
-  log('Xe vào ô '+slot); setTimeout(load,700);
+  await postApi('/api/enter',{slot,user:my,requestId:String(Date.now())},`Xe vào ô ${slot}`);
+  setTimeout(load,900);
 }
 async function exitSlot(slot){
   const my=$('myId').value.trim()||'SV01';
-  await fetch(base+'/api/exit',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({slot,user:my,requestId:String(Date.now())})});
-  log('Xe ra ô '+slot); setTimeout(load,700);
+  await postApi('/api/exit',{slot,user:my,requestId:String(Date.now())},`Xe ra ô ${slot}`);
+  setTimeout(load,900);
 }
 function enterSel(){ const s=prompt('Xe vào ô nào? (P1..P6)'); if(s) enterSlot(s.trim().toUpperCase()); }
 function exitSel(){ const s=prompt('Xe ra ô nào? (P1..P6)'); if(s) exitSlot(s.trim().toUpperCase()); }

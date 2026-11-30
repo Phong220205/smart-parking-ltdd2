@@ -21,6 +21,7 @@ import http from "http";
 import { fileURLToPath } from "url";
 import { createMqttWsBridge } from "./mqttWsBridge.js";
 import { createAuthBroker } from "./mqttAuthBroker.js";
+import { createVirtualDevice } from "./virtualDevice.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -318,6 +319,15 @@ const MC_OPTS = {
 // Với broker nội bộ: ta tạo client với `manual connect` (không tự nối),
 // chờ broker báo cổng thực tế rồi mới nối đúng 1 lần.
 let mc;
+// Ham khoi dong thiet bi ao (goi sau khi biet CHINH XAC cong broker)
+// -> tranh truong hop thiet bi ao ket noi nham cong bi chiem.
+let virtualDeviceStarted = false;
+function startVirtualDevice() {
+  if (virtualDeviceStarted || VIRTUAL_DEVICE_MODE === "off") return;
+  virtualDeviceStarted = true;
+  virtualDevice.start();
+}
+
 if (EMBED_BROKER && embeddedBroker) {
   mc = mqtt.connect(`mqtt://127.0.0.1:${EMBED_TCP_PORT}`, {
     ...MC_OPTS,
@@ -333,13 +343,46 @@ if (EMBED_BROKER && embeddedBroker) {
     }
     MQTT_TARGET = `mqtt://127.0.0.1:${mc.options.port}`;
     mc.connect();
+    startVirtualDevice();
   }).catch((e) => {
     console.error("[BROKER] Loi khi cho broker noi bo:", e.message);
     mc.options.reconnectPeriod = MC_OPTS.reconnectPeriod;
     mc.connect();
+    startVirtualDevice();
   });
 } else {
   mc = mqtt.connect(MQTT_TARGET, MC_OPTS);
+  startVirtualDevice();
+}
+
+// ---------------------------------------------------------------------------
+//  [THIET BI AO] Khoi dong "virtual ESP32" (xem backend/virtualDevice.js)
+// ---------------------------------------------------------------------------
+//  MUC TICH: cho he thong luon co "nguon su that" MQTT, ke ca khi deploy
+//  len Render cloud (noi KHONG co ESP32 that). Nho do:
+//    - /api/health bao online:true -> dashboard hien "Broker ONLINE"
+//    - Moi nut bam (Dat / Huy / Xe vao / Xe ra / Mo barrier) deu co phan hoi
+//      vi co ai do xu ly topic `parking/booking/+/set` va `parking/gate/barrier/cmd`
+//    - Chart "Doanh thu" + "Top nguoi dung" co du lieu de hien thi
+//
+//  BAN DE HOA GIAI: thiet bi ao tu im khi ESP32 that / simulator Python
+//  vua hoat dong (xem hasRealDevice() + REAL_DEVICE_QUIET_MS).
+//  => Khi ghi diem voi thiet bi that, he thong dung thiet bi that, khong gia.
+// ---------------------------------------------------------------------------
+const VIRTUAL_DEVICE_MODE = process.env.VIRTUAL_DEVICE || "auto";
+const virtualDevice = createVirtualDevice({
+  // url la HAM (function) vi broker noi bo co the doi cong sau khi khoi dong
+  // (1883 bi chiem -> tu chuyen sang cong trong) -> phai lay cong moi nhat.
+  url: () => MQTT_TARGET,
+  username: MQTT_USER,
+  password: MQTT_PASS,
+  mode: VIRTUAL_DEVICE_MODE,
+  demo: process.env.VIRTUAL_DEVICE_DEMO !== "false",
+  hasRealDevice,
+  onLog: (m) => console.log(m),
+});
+if (VIRTUAL_DEVICE_MODE === "off") {
+  console.log("[V-ESP32] Thiet bi ao TAT (VIRTUAL_DEVICE=off)");
 }
 
 // ---------------------------------------------------------------------------
@@ -386,7 +429,34 @@ mc.on("connect", () => {
     "parking/system/heartbeat",
   ], { qos: 1 });
 });
-let systemOnline = false;
+let systemOnline = false;   // giu lai de tuong thich (bien tong hop da tach thanh 2 nguon)
+
+// ---------------------------------------------------------------------------
+//  [THIET BI AO] Theo doi "thiet bi THAT" (ESP32 / simulator Python)
+// ---------------------------------------------------------------------------
+//  VAN DE: Server cloud khong co ESP32 that. Neu chi dua vao `systemOnline`
+//  (chi true khi co thiet bi that publish status) thi dashboard hien
+//  "Broker OFFLINE" va nut bam khong co phan hoi.
+//  => Ta theo doi thoi diem thiet bi THAT phat tin nhung LAN CUOI.
+//     Thiet bi ao (backend/virtualDevice.js) se im di khi thiet bi that
+//     vua hoat dong trong REAL_DEVICE_QUIET_MS giay -> khong tranh chat.
+//
+//  "Thiet bi that" = message MQTT KHONG co truong "sim": true.
+//  "Thiet bi ao"   = message MQTT CO truong "sim": true (chi backend tao ra).
+const REAL_DEVICE_QUIET_MS = Number(process.env.REAL_DEVICE_QUIET_MS || 45000);
+let lastRealDeviceAt = 0;
+
+// [THIET BI AO] Trang thai online cua tung nguon tin nhung
+let simOnline = false;    // thiet bi ao (virtual ESP32 trong backend)
+let realOnline = false;  // thiet bi that (ESP32 / simulator Python)
+
+/** Trang thai online TONG HOP - co it nhat mot nguon dang hoat dong */
+function anyDeviceOnline() { return simOnline || realOnline; }
+
+/** Co thiet bi THAT dang hoat dong khong (ESP32 / simulator Python)? */
+function hasRealDevice() {
+  return lastRealDeviceAt > 0 && (now() - lastRealDeviceAt) < REAL_DEVICE_QUIET_MS;
+}
 
 // [N3] Chuan hoa moc thoi gian ve epoch (mili-giay).
 // Firmware ESP32 phien ban 3.0 gui kem truong "clock" = gio thuc te da dong bo NTP.
@@ -397,6 +467,9 @@ const stampOf = (d) => d.clock || d.epoch || now();
 mc.on("message", (topic, buf) => {
   let d;
   try { d = JSON.parse(buf.toString()); } catch { return; }
+
+  // [THIET BI AO] Danh dau tin nhung tu thiet bi THAT (khong co truong "sim")
+  if (!d.sim) lastRealDeviceAt = now();
 
   if (/^parking\/slot\/.+\/status$/.test(topic)) {
     db.slots[d.id] = {
@@ -452,7 +525,14 @@ mc.on("message", (topic, buf) => {
     saveDb(); broadcast("booking", d);
   }
   else if (topic === "parking/system/status") {
-    systemOnline = !!d.online;
+    // [THIET BI AO] Tach 2 nguon trang thai online:
+    //   - simOnline : trang thai do THIET BI AO (payload co "sim": true)
+    //   - realOnline: trang thai do THIET BI THAT (ESP32 / simulator Python)
+    //   => "online" chung = co it nhat mot nguon dang hoat dong.
+    //   Ly do tach rieng: neu ESP32 that bi tat (LWT publish online:false)
+    //   thi thiet bi ao van phai giu du lieu cho dashboard tren cloud.
+    if (d.sim) simOnline = !!d.online;
+    else realOnline = !!d.online;
     broadcast("system", d);
   }
   else if (topic === "parking/system/heartbeat") {
@@ -463,7 +543,9 @@ mc.on("error", (e) => console.error("[MQTT] error:", e.message));
 
 // ============================ REST API ======================================
 app.get("/api/health", (req, res) => res.json({
-  ok: true, mqtt: mc.connected, online: systemOnline,
+  ok: true, mqtt: mc.connected, online: anyDeviceOnline(),
+  // Chi tiet tung nguon (giup chan doan: thiet bi that co online khong?)
+  sources: { virtual: simOnline, real: realOnline, realDevice: hasRealDevice() },
   slots: Object.keys(db.slots).length, ts: now(),
   // [FIX] Cổng broker nội bộ thực tế. Nếu 1883 bị chiếm bởi broker khác,
   // broker nội bộ tự chuyển sang cổng trống -> simulator/App phải biết cổng
@@ -478,7 +560,7 @@ app.get("/api/status", (req, res) => res.json({
   gate: db.gate || "CLOSED",  free: freeCount(),
   total: Object.keys(db.slots).length,
   revenue: db.counters.revenue,
-  online: mc.connected && systemOnline,
+  online: mc.connected && anyDeviceOnline(),
   snapshot: db.lastSnapshot || null,
   ts: now(),
 }));
@@ -674,13 +756,44 @@ app.post("/api/admin/flush", (req, res) => {
   }
 });
 
+// GET /api/device - trang thai "thiet bi ao" + "thiet bi that"
+// Dung de chan doan: nut bam co phan hoi hay khong, du lieu tu dau ve?
+app.get("/api/device", (req, res) => {
+  res.json({
+    ok: true,
+    virtual: {
+      enabled: VIRTUAL_DEVICE_MODE !== "off",
+      mode: VIRTUAL_DEVICE_MODE,
+      connected: virtualDevice.connected,
+      // true = thiet bi ao dang xu ly lenh (khong co thiet bi that canh tranh)
+      active: virtualDevice.connected && !hasRealDevice(),
+      gate: virtualDevice.gate,
+      revenue: virtualDevice.revenue,
+      slots: virtualDevice.slots,
+    },
+    real: {
+      online: realOnline,
+      lastSeenAt: lastRealDeviceAt || null,
+      lastSeenSecAgo: lastRealDeviceAt ? Math.round((now() - lastRealDeviceAt) / 1000) : null,
+      quietMs: REAL_DEVICE_QUIET_MS,
+    },
+    broker: {
+      mqttConnected: mc.connected,
+      target: MQTT_TARGET,
+      embedded: !!embeddedBroker,
+      clients: embeddedBroker ? embeddedBroker.stats().clients : null,
+    },
+    ts: now(),
+  });
+});
+
 // GET /api/health/deep - kiem tra suc khoe toan he thong
 app.get("/api/health/deep", (req, res) => {
   res.json({
     ok: true,
     uptimeSec: Math.floor(process.uptime()),
     node: process.version,
-    mqtt: { connected: mc.connected, url: MQTT_URL, online: systemOnline },
+    mqtt: { connected: mc.connected, url: MQTT_URL, online: anyDeviceOnline() },
     data: {
       file: DATA_FILE,
       slots: Object.keys(db.slots).length,
@@ -758,6 +871,7 @@ app.get("/api", (req, res) => res.json({
   endpoints: [
     { method: "GET", path: "/api/health", desc: "Kiem tra suc khoe (MQTT, so slot)" },
     { method: "GET", path: "/api/health/deep", desc: "Chuan doan sau: uptime, node, bo nho, du lieu" },
+    { method: "GET", path: "/api/device", desc: "Trang thai thiet bi ao + thiet bi that (chan doan nut bam)" },
     { method: "GET", path: "/api/status", desc: "Toan bo trang thai 6 ot + gate + doanh thu" },
     { method: "GET", path: "/api/slots", desc: "Chi danh sach trang thai 6 ot" },
     { method: "GET", path: "/api/receipts?limit=50", desc: "Lich su hoa don tinh phi" },

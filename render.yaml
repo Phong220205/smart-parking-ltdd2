@@ -54,6 +54,21 @@ services:
         value: "9001"
       - key: MQTT_WS_PATH
         value: /mqtt
+      # [FIX - NGUYEN NHAN GOC "bam nut khong duoc" tren Render cloud]
+      #   Server cloud KHONG co ESP32 that. Backend chi la "lau cai" nen KHONG
+      #   tu phan hoi lenh MQTT -> moi nut bam publish xuong broker ma khong ai
+      #   xu ly -> trang thai khong doi + /api/health bao online:false
+      #   (dashboard hien "Broker OFFLINE").
+      #   => Bat THIET BI AO (virtual ESP32) chay trong backend: no lam nguon
+      #      su that MQTT, xu ly lenh dat cho / mo barrier / xe vao - xe ra.
+      #   VIRTUAL_DEVICE=auto -> thiet bi ao tu im khi ESP32 that ket noi
+      #   (khong tranh chat, van dung khi ghi diem voi phan cung thật).
+      - key: VIRTUAL_DEVICE
+        value: auto
+      # VIRTUAL_DEVICE_DEMO=true -> tu dong mo phong xe vao/ra de bieu do
+      #   "Doanh thu" + "Top nguoi dung" co so lieu (dat false de im lang).
+      - key: VIRTUAL_DEVICE_DEMO
+        value: "true"
       - key: JWT_SECRET
         value: smart-parking-ltdd2-jwt-secret-2026
       - key: ADMIN_PASS

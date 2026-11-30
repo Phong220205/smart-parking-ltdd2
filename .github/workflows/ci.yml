@@ -57,6 +57,7 @@ jobs:
           node --check mqttWsBridge.js
           node --check mqttAuthBroker.js
           node --check mqttWsAdapter.js
+          node --check virtualDevice.js
           node --check test_bridge.js
 
       - name: Kiem tra syntax simulator (Python)
@@ -114,6 +115,11 @@ jobs:
           # can xac thuc, App/ESP32 gui user/pass truc tiep toi Mosquitto).
           EMBED_BROKER: "false"
           MQTT_URL: mqtt://localhost:1883
+          # [FIX] CI KHONG bat thiet bi ao: bo test su dung simulator that
+          #   lam nguon su that. Neu bat thiet bi ao, no se im di sau 15s
+          #   (STARTUP_GRACE) va test van chay nhung se co 2 nguon cung xu ly.
+          #   Tat cho CI -> kiem thu luon dung simulator that nhu thiet bi that.
+          VIRTUAL_DEVICE: "off"
         run: |
           cd backend
           nohup node server.js > ../backend_ci.log 2>&1 &
