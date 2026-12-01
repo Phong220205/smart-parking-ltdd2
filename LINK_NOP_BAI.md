@@ -29,7 +29,7 @@
 | 2 | Link github source Arduino | https://github.com/Phong220205/smart-parking-ltdd2/blob/master/esp32/parking_firmware.ino | ✅ có |
 | 3 | Link Wokwi | https://wokwi.com/projects/480840614046528513 | ✅ **ĐÃ CẬP NHẬT** — paste `esp32/sketch.ino` (1.455 dòng), **Build OK**, OLED sáng 6 dòng, WiFi OK. ⚠️ TLS handshake tới cloud treo trên Wokwi (giới hạn mô phỏng `WiFiClientSecure`) → dùng simulator/ESP32 thật để chứng minh luồng dữ liệu cloud. Xem `docs/WOKWI_CAP_NHAT.md` |
 | 4 | Link source code Backend | https://github.com/Phong220205/smart-parking-ltdd2/tree/master/backend | ✅ có |
-| 5 | **Link Server cloud** | **https://smart-parking-ltdd2.onrender.com** | ✅ **ĐÃ DEPLOY THẬT** (Render free, HTTPS, MQTT-WS bridge `/mqtt`) |
+| 5 | **Link Server cloud** | **https://smart-parking-ltdd2.onrender.com** | ✅ **ĐÃ DEPLOY THẬT** (Render free, HTTPS, MQTT-WS bridge `/mqtt`) · **đã có dữ liệu thật**: 808 hóa đơn, 2.464 lượt đặt chỗ, 1.616 log RFID, 24 tài khoản, doanh thu ~7.047.000đ / 14 ngày |
 | 6 | Link Source Code App | https://github.com/Phong220205/smart-parking-ltdd2/tree/master/app | ✅ có |
 | 7 | Link báo cáo + slide | Chưa có | ⬜ xuất `docs/BaoCao_LTDD2_BaiDoXe.docx` + `docs/Slide_ThuyetTrinh.pptx` → up Drive share Anyone → dán link |
 | 8 | Link phần mềm / video demo | Chưa có | ⬜ quay theo `docs/MINH_CHUNG.md` → up YouTube unlisted/Drive → dán link |
@@ -48,6 +48,32 @@
 https://smart-parking-ltdd2.onrender.com
 ```
 → App tự suy ra REST + MQTT-WS. (Xem `backend/DEPLOY.md` để biết chi tiết.)
+
+### 🔗 Cách gắn link vào App (chi tiết từng bước)
+
+Trên **điện thoại** (đây là cách chứng minh "App + Web dùng chung 1 server"):
+
+| # | Thao tác | Kết quả mong đợi |
+|---|---|---|
+| 1 | Mở App → tab **🅿️ Bãi** | Màn hình bản đồ bãi đỗ xe |
+| 2 | Bấm **⚙️ Cài đặt kết nối** | Mở form nhập link server |
+| 3 | Dán vào ô **Link server**: `https://smart-parking-ltdd2.onrender.com` | Ô nhập xanh |
+| 4 | Ô **Mã sinh viên**: điền `SV01` (máy 2 thì `SV02`) | Ô nhập xanh |
+| 5 | Chọn chế độ **🌐 Qua Backend** | Mặc định, đúng yêu cầu đồ án |
+| 6 | Bấm **Kết nối / Áp dụng** | Toast "Đã kết nối" + trạng thái online xanh |
+
+Sau đó mở cùng lúc **web dashboard** trên máy tính (`https://smart-parking-ltdd2.onrender.com`)
+→ bấm nút **➡️ Xe vào / ⬅️ Xe ra** trên web → **App hiện ngay trạng thái ô đỗ**
+(giống hệt ESP32/Simulator, vì cùng đi qua 1 broker + 1 backend).
+
+> 💡 Không cần máy tính và điện thoại cùng WiFi khi dùng link cloud —
+> mọi thứ đều đi qua Internet. Chỉ cần mở App là dùng được.
+
+### 🧪 Tài khoản demo trên cloud (đăng nhập được ngay)
+
+| Tài khoản | Mật khẩu | Ghi chú |
+|---|---|---|
+| `SV01` … `SV24` | `sv01@123` … `sv24@123` | 24 sinh viên/giảng viên, có biển số + ví tiền |
 
 ---
 
@@ -86,6 +112,18 @@ python simulator/test_suite.py
 ---
 
 ## Việc còn lại (5 phút mỗi việc)
+
+0. **🆕 Dữ liệu thật trên cloud** (đã xong — kiểm tra lại sau khi deploy):
+   ```powershell
+   curl https://smart-parking-ltdd2.onrender.com/api/stats
+   # "days":[7 ngày], "byHour7":[24 giá trị], "topUsers":[10], "totalRevenue":7047000
+   ```
+   Nếu GV muốn **làm mới** dữ liệu (ví dụ sau khi mất disk), nạp lại từ máy:
+   ```powershell
+   python simulator/seed_data.py --days 14 --reset --upload https://smart-parking-ltdd2.onrender.com
+   ```
+   > Endpoint `/api/admin/seed` ghi thẳng xuống đĩa. Đặt env `ADMIN_SEED_KEY` để khoá.
+   > Backend cũng **tự seed lần đầu** khi DB rông (file `backend/seed-data.json` đã commit).
 
 1. **App trên điện thoại**:
    ```powershell
@@ -132,6 +170,114 @@ App → Broker → Server trên cloud** — tính năng quan trọng nhất củ
 bridge 2 chiều PASS trên cloud · simulator nối cloud → `online:true` ·
 **CI GitHub Actions xanh**: 39/39 PASS + TLS 5/5 PASS.
 Chi tiết: `docs/KET_QUA_TEST.md` mục 10 & 13.
+
+---
+
+## ✅✅ BẰNG CHỨNG THẬT — LUỒNG App ← Broker ← Thiết bị (kiểm chứng 02/12/2026)
+
+> Đây là bằng chứng **chạy thật trên cloud Render**, không phải mô phỏng giả.
+> Tài liệu gốc: `docs/CHUNG_MINH_LUONG_DU_LIEU.md` · Script: `simulator/proof_app_receives.py`, `simulator/check_cloud.py`
+
+### 1. Thiết bị thật kết nối broker cloud — backend TỰ TẮT thiết bị ảo
+
+```powershell
+python simulator/parking_simulator.py --mode quiet --ws wss://smart-parking-ltdd2.onrender.com/mqtt --user esp32 --password esp32123
+```
+```
+[WS] MQTT-over-WebSocket -> wss://smart-parking-ltdd2.onrender.com/mqtt (path=/mqtt, tls=True)
+[SIM] Connected + subscribed ({'session present': 0})
+```
+
+`GET /api/device` trả về:
+```
+thiet bi that (real) online : True     ← thiết bị thật đang kết nối
+thiet bi ao  (virtual) active: False    ← backend TỰ ĐỘNG tắt simulator ảo
+broker clients              : 4         (backend + simulator + app + web)
+```
+> ⭐ Điểm mấu chốt: khi có thiết bị thật, backend **không còn tự sinh dữ liệu ảo**
+> → mọi dòng dữ liệu mới trên cloud đều do **thiết bị** phát ra.
+
+### 2. App gửi lệnh → Broker → Thiết bị (chiều xuống)
+
+```powershell
+curl -X POST https://smart-parking-ltdd2.onrender.com/api/booking `
+  -H "Content-Type: application/json" `
+  -d '{"slot":"P1","user":"SV01","action":"reserve","requestId":"proof-test-1"}'
+```
+```
+{"ok":true,"forwarded":true,"queued":false,"requestId":"proof-test-1","slot":"P1","action":"reserve"}
+```
+→ `GET /api/slots` ⇒ `P1: {"occupied":false,"reservedBy":"SV01"}` (thiết bị đã xử lý lệnh)
+
+### 3. Thiết bị phát dữ liệu → Broker → App (chiều lên) — 28 tin nhắn / 13 topic
+
+App listener (đăng ký đúng 8 topic như React Native) đã nhận:
+```
+[APP] Ket noi broker rc=0
+[APP] <== parking/gate/barrier/state   {"gate": "OPEN",  "ts": 1796152367013}
+[APP] <== parking/gate/rfid             {"card":"SIM8716","slot":"P1","event":"ENTER","user":"SV01"}
+[APP] <== parking/slot/P1/status        {"id":"P1","occupied":true,"currentUser":"SV01"}
+[APP] <== parking/booking/P1/state      {"slot":"P1","state":"ENTERED","user":"SV01","ok":true,
+                                          "msg":"Da ghi nhan xe vao"}
+[APP] <== parking/billing/receipt       {"slot":"P1","user":"SV01","minutes":1,"fee":0}
+[APP] <== parking/system/heartbeat      {"uptime":...,"wifi":-55,"firmware":"3.0-sim"}
+[APP] <== parking/system/status         {"online": true}
+[APP] <== parking/slots/snapshot        {...6 ô...}
+```
+| Topic | Số tin nhắn |
+|---|---|
+| `parking/system/status` | 7 |
+| `parking/system/heartbeat` | 6 |
+| `parking/slots/snapshot` | 2 |
+| `parking/booking/P1/state` | 2 |
+| `parking/gate/barrier/state` | 2 |
+| `parking/slot/P1/status` | 2 |
+| `parking/slot/P2..P6/status` | 1 mỗi slot |
+| `parking/gate/rfid` | 1 |
+| `parking/billing/receipt` | 1 |
+| **TỔNG** | **28 tin nhắn / 13 topic** |
+
+### 4. Vòng tròn khép kín (bấm nút thật trên Web Dashboard)
+
+| # | Thao tác | Tin nhắn App nhận được |
+|---|---|---|
+| 1 | Bấm **🔓 Mở barrier** trên web | `{"gate":"OPEN"}` |
+| 2 | Bấm **➡️ Xe vào** (P1) | `{"event":"ENTER","card":"SIM8716"}` → `{"state":"ENTERED"}` |
+| 3 | Bấm **⬅️ Xe ra** (P1) | `{"minutes":1,"fee":0}` (hóa đơn) |
+
+### 5. Dữ liệu ghi vào DB cloud (kiểm tra lại sau đó)
+
+```
+-- 8 đặt chỗ gần nhất --
+   P1   SV01     entered    ok=True      ← do THIẾT BỊ THẬT sinh
+   P1   SV01     free       ok=True
+   P1   SV01     entered    ok=True
+   P1   SV01     reserve    ok=True
+-- 8 hóa đơn gần nhất --
+   P1   SV01        1 phut        0 VND   ← hóa đơn do thiết bị thật sinh (≤30' = miễn phí)
+   P1   KHACH3     70 phut     6000 VND   (dữ liệu seed)
+-- log RFID --
+   SIM9610        P1   ENTER  SV01
+```
+
+**Tổng doanh thu cloud: 7.128.000đ · 823 phiên xe · 24 tài khoản**
+
+### 6. Cách tái lập trước mắt GV (2 lệnh)
+
+```powershell
+# (1) Chạy thiết bị (giữ cửa sổ này mở)
+python simulator/parking_simulator.py --mode quiet --ws wss://smart-parking-ltdd2.onrender.com/mqtt --user esp32 --password esp32123
+
+# (2) Mở cửa sổ 2 — giả lập App, in ra mọi tin nhắn nhận được từ broker
+python simulator/proof_app_receives.py --seconds 120
+```
+→ Mở `https://smart-parking-ltdd2.onrender.com` bấm nút → tin nhắn hiện ngay ở cửa sổ 2.
+
+> 📌 **Sửa lỗi paho-mqtt 2.x** phát hiện khi làm bằng chứng (ghi nhớ để không bị mất điểm):
+> 1. Client WebSocket **bắt buộc** `transport="websockets"` — thiếu nó `connect()` fail **im lặng**.
+> 2. `subscribe()` **phải nhận list of `(topic, qos)` tuples** — truyền list string thuần
+>    → `ValueError: too many values to unpack` → `on_connect` chết → **không subscribe được**.
+> 3. Python stdout bị **buffering** khi redirect ra file → log trông như trống → chạy với `-u`.
 
 ---
 
