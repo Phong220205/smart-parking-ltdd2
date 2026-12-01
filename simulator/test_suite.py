@@ -58,6 +58,31 @@ def resolve_broker():
     return (MQTT_HOST, MQTT_PORT)
 
 
+def fetch_text(path, tries=4):
+    """GET bang URL thu -> tra ve (ok, text).
+    Backend gioi han 120 req/phut -> dashboard + SSE co the cham vao 429 khi
+    co thao tac polling chung (VD: trinh duyet mo dashboard). Thu lai cho
+    den khi het cua so rate limit."""
+    for i in range(tries):
+        try:
+            return True, urllib.request.urlopen(BASE + path, timeout=10).read().decode("utf-8", "ignore")
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and i < tries - 1:
+                time.sleep(20)
+                continue
+            return False, f"HTTP {e.code}"
+        except Exception as e:
+            return False, str(e)
+    return False, "het so lan thu lai"
+
+
+def get_list(path):
+    """GET endpoint tra ve DANH SACH. Luon tra ve list (khong bao gio crash
+    khi backend tra 429 / loi -> dict) -> caller khong bi TypeError."""
+    r = get(path)
+    return r if isinstance(r, list) else []
+
+
 def check(name, cond, detail=""):
     results.append((name, bool(cond), detail))
     print(f"[{'PASS' if cond else 'FAIL'}] {name}" + (f"  -- {detail}" if detail else ""))
@@ -65,17 +90,24 @@ def check(name, cond, detail=""):
 
 
 def get(path):
-    try:
-        req = urllib.request.Request(BASE + path)
-        return json.loads(urllib.request.urlopen(req, timeout=8).read())
-    except urllib.error.HTTPError as e:
+    """GET JSON. Tu doi thu lai neu backend tra 429 (gioi han 120 req/phut)."""
+    for attempt in range(4):
         try:
-            body = json.loads(e.read().decode())
-        except Exception:
-            body = {}
-        return {**body, "__status": e.code}
-    except Exception as e:
-        return {"__error": str(e)}
+            req = urllib.request.Request(BASE + path)
+            return json.loads(urllib.request.urlopen(req, timeout=8).read())
+        except urllib.error.HTTPError as e:
+            try:
+                body = json.loads(e.read().decode())
+            except Exception:
+                body = {}
+            if e.code == 429 and attempt < 3:
+                # Backend rate limit -> cho 20s roi thu lai
+                time.sleep(20)
+                continue
+            return {**body, "__status": e.code}
+        except Exception as e:
+            return {"__error": str(e)}
+    return {"__error": "het so lan thu lai"}
 
 
 def get_auth(path, token):
@@ -250,7 +282,7 @@ def main():
     r = post("/api/exit", {"slot": "P1", "user": "SV01", "requestId": "ts-x1"})
     check("POST /api/exit (xe ra)", r.get("ok"))
     time.sleep(3)
-    rec = get("/api/receipts?limit=20")
+    rec = get_list("/api/receipts?limit=20")
     # [FIX] CHI loc hoa don P1 SINH RA TRONG LAN CHAY NAY.
     #   Truoc day lay tat ca hoa don P1 da co trong DB => du lieu cu (fee 6000)
     #   lam check "phi <= 30 phut = 0 dong" FAIL du du lieu cu chua duoc xoa.
@@ -273,7 +305,7 @@ def main():
         c.publish("parking/booking/P6/set", json.dumps(
             {"slot": "P6", "user": "SV07", "action": "exit", "requestId": "ts-f3"}), qos=1)
         time.sleep(3)
-        rec2 = get("/api/receipts?limit=20")
+        rec2 = get_list("/api/receipts?limit=20")
         p6 = [x for x in rec2 if x.get("slot") == "P6" and x.get("fee", 0) > 0]
         check("Tinh phi 95 phut = 6000 dong",
               len(p6) >= 1 and p6[0].get("fee") == 6000,
@@ -317,11 +349,11 @@ def main():
     check("Sai mat khau -> 401", r.get("__status") == 401, str(r.get("__status")))
 
     # --- Lich su ---
-    check("Lich su hoa don", len(get("/api/receipts?limit=50")) >= 1)
-    check("Lich su dat cho", len(get("/api/bookings?limit=50")) >= 1)
+    check("Lich su hoa don", len(get_list("/api/receipts?limit=50")) >= 1)
+    check("Lich su dat cho", len(get_list("/api/bookings?limit=50")) >= 1)
     check("Log RFID", isinstance(get("/api/rfid"), list))
     check("Log su kien", isinstance(get("/api/events"), list))
-    check("Danh sach nguoi dung", len(get("/api/users")) >= 1)
+    check("Danh sach nguoi dung", len(get_list("/api/users")) >= 1)
 
     # --- Dich vu ---
     deep = get("/api/health/deep")
@@ -354,12 +386,52 @@ def main():
 
     # --- Dashboard ---
     try:
-        html = urllib.request.urlopen(BASE + "/", timeout=8).read().decode("utf-8", "ignore")
-        check("Dashboard HTML phuc vu", len(html) > 5000, f"{len(html)} bytes")
-        check("Dashboard co 5 tab", all(k in html for k in
-              ["Sơ đồ bãi", "Thống kê", "Lịch sử", "Người dùng", "Cài đặt"]))
+        _ok, html = fetch_text("/")
+        check("Dashboard HTML phuc vu", _ok and len(html) > 5000,
+              f"{len(html)} bytes" if _ok else html)
+        # [UI MOI] Ten tab da doi sang phong cach "Smart City Command Center":
+        #   Digital Twin / Phan tich / Lich su / Nguoi dung / Cau hinh
+        # => chap nhan ca ten moi va ten cu de khong vong loi khi UI doi.
+        tab_names = ["Digital Twin", "Phân tích", "Lịch sử", "Người dùng", "Cấu hình"]
+        old_names = ["Sơ đồ bãi", "Thống kê", "Lịch sử", "Người dùng", "Cài đặt"]
+        check("Dashboard co 5 tab",
+              all(k in html for k in tab_names) or all(k in html for k in old_names),
+              ", ".join(k for k in tab_names if k in html))
         check("Dashboard co Chart.js", "chart.umd.min.js" in html)
         check("Dashboard co SSE", "EventSource" in html)
+        check("Dashboard co Digital Twin canvas", 'id="twin"' in html and "twin.js" in html)
+
+        # --- [FIX 2026-12-01] Cache-bust tu dong cho CSS/JS ---
+        #   index.html hard-code "?v=..." -> browser giu file CU 1 gio sau moi
+        #   deploy (express.static maxAge 1h) => nguoi dung thay giao dien CU.
+        #   Server phai inject ?v=<hash file> moi khi phuc vu HTML.
+        import re as _re
+        _assets = _re.findall(r'(?:src|href)=["\']([^"\']+\.(?:css|js))\?v=([^"\'&]+)', html)
+        _stamped = [(f, v) for f, v in _assets if v and not v.isalpha()]
+        check("Dashboard cache-bust CSS/JS co version that",
+              len(_stamped) >= 3, f"{len(_stamped)}/{len(_assets)} file duoc danh version")
+        # Version phai KHAC NHAU giua cac file (dung hash theo tung file)
+        _vers = {v for _, v in _stamped}
+        check("Dashboard version tam lay tu file that",
+              len(_vers) == len(_stamped) and len(_stamped) > 0,
+              f"{len(_vers)} version cho {len(_stamped)} file")
+
+        # --- [FIX 2026-12-01] Digital Twin: xe phai fade out + bi xoa ---
+        #   Truoc day `if (this.done) return;` lam opacity bao tai -> xe "dong"
+        #   vinh vien tren canvas, Scene.vehicles phinh len khong bao gio.
+        try:
+            with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                   "..", "backend", "public", "twin.js"),
+                      encoding="utf-8") as f:
+                _twin = f.read()
+            check("Digital Twin: xe ket thuc se fade out",
+                  "if (this.done) {" in _twin and "this.opacity - dt * 1.6" in _twin)
+            check("Digital Twin: bao 'da den o do' dung segment",
+                  "this.seg >= lastSeg" in _twin)
+            check("Digital Twin: loai bo waypoint trung nhau",
+                  "Loai bo cac diem TRUNG NHAU" in _twin)
+        except Exception as e:
+            check("Digital Twin: kiem tra twin.js", False, str(e))
     except Exception as e:
         check("Dashboard HTML phuc vu", False, str(e))
 
@@ -390,15 +462,30 @@ def main():
               "broker khong mo cong TLS (public broker) - bo qua")
 
     # --- SSE ---
-    try:
-        resp = urllib.request.urlopen(urllib.request.Request(BASE + "/api/stream"), timeout=8)
-        first = resp.readline().decode("utf-8", "ignore")
-        second = resp.readline().decode("utf-8", "ignore")
-        check("SSE /api/stream tra du lieu", "event:" in first and "data:" in second,
-              (first + second).strip()[:60])
-        resp.close()
-    except Exception as e:
-        check("SSE /api/stream tra du lieu", False, str(e))
+    # Thu lai neu 429 (rate limit) - dashboard mo song song co the gay ra.
+    sse_ok, sse_detail = False, ""
+    for _i in range(4):
+        try:
+            resp = urllib.request.urlopen(urllib.request.Request(BASE + "/api/stream"), timeout=8)
+            first = resp.readline().decode("utf-8", "ignore")
+            second = resp.readline().decode("utf-8", "ignore")
+            resp.close()
+            if "event:" in first and "data:" in second:
+                sse_ok = True
+                sse_detail = (first + second).strip()[:60]
+                break
+            sse_detail = (first + second).strip()[:60]
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and _i < 3:
+                time.sleep(20)
+                continue
+            sse_detail = f"HTTP {e.code}"
+            break
+        except Exception as e:
+            sse_detail = str(e)
+            break
+    check("SSE /api/stream tra du lieu", sse_ok, sse_detail)
 
     # ---------------------------------------------------------------------------
     #  [NEW] BAO DAM DU LIEU BEN VUNG - khong mat khi tat server
@@ -419,7 +506,7 @@ def main():
             bak = data_file + ".bak"
             check("File backup .bak ton tai", os.path.exists(bak), bak)
             # So sanh du lieu vua sinh (receipts) co nam trong file da luu khong
-            rec_now = get("/api/receipts?limit=200")
+            rec_now = get_list("/api/receipts?limit=200")
             saved_ts = [x.get("ts") for x in saved.get("receipts", [])]
             missing = [x for x in rec_now if (x.get("ts") or 0) not in saved_ts]
             check("Du lieu vua sinh da duoc ghi xuong dia",

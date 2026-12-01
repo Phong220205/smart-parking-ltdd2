@@ -914,14 +914,55 @@ app.use((err, req, res, next) => {
 // [FIX] index.html luon tai ban moi (khong cache) - vi no tro toi file CSS/JS
 //   bang duong dan co ?v=..., nhung van nen tat cache cho HTML de moi thay doi
 //   duoc ap dung ngay.
+//
+// [FIX 2026-12-01] NEM DUNG version -> thay bang "?v=" + hash noi dung file.
+//   Truoc day index.html hard-code `twin.js?v=20261201i`. Sau moi lan deploy,
+//   file .js/.css moi van bi browser lay tu CACHE 1 gio (express.static
+//   maxAge 1h) => nguoi dung thay giao dien CU trong 1 gio, thay vi giao dien
+//   moi. Day la bug thuc te tren Render.
+//   -> Server tinh hash (mtime + size) cua tung file CSS/JS va inject vao
+//      HTML ngay khi phuc vu. Tu dong cache-bust, khong can nho tay doi
+//      version string, va moi file van duoc cache lai (nhanh) neu khong doi.
+const ASSET_VERSION = {};
+function assetVersion(file) {
+  // Chuan hoa duong dan: bo "/" dau (duong dan tuong doi trong HTML).
+  const rel = String(file).replace(/^[/\\]+/, "");
+  const abs = path.join(__dirname, "public", rel);
+  try {
+    const st = fs.statSync(abs);
+    const key = st.mtimeMs + "-" + st.size;
+    if (ASSET_VERSION[rel] !== key) ASSET_VERSION[rel] = key;
+    return ASSET_VERSION[rel];
+  } catch {
+    return String(now());
+  }
+}
+
 app.get("/", (req, res) => {
   res.set("Cache-Control", "no-cache, no-store, must-revalidate");
-  res.sendFile(path.join(__dirname, "public", "index.html"));
+  const htmlPath = path.join(__dirname, "public", "index.html");
+  fs.readFile(htmlPath, "utf8", (err, html) => {
+    if (err) {
+      res.status(500).send("Loi doc index.html");
+      return;
+    }
+    // Inject ?v=<hash moi nhat> cho tung file CSS/JS -> browser tai ban moi.
+    // Regex chap ca duong dan tuyet doi ("/theme.js") va tuong doi ("theme.js").
+    const out = html.replace(
+      /((?:src|href)=["'])([^"']+?)(\.css|\.js)\?v=[^"']*(["'])/g,
+      (m, pre, file, ext, post) => `${pre}${file}${ext}?v=${assetVersion(file + ext)}${post}`
+    );
+    res.type("html").send(out);
+  });
 });
 // File tinh (css/js/anh): cache lai 1 gio cho nhanh, duong dan co ?v= nen
 // moi phien ban la duong dan khac -> trinh duyet tai lai dung.
+// [FIX 2026-12-01] them ETag + Last-Modified de trinh duyet revalidate
+//   nhanh khi file thay doi (thay vi phai doi doi URL de cache-bust).
 app.use(express.static(path.join(__dirname, "public"), {
   maxAge: "1h",
+  etag: true,
+  lastModified: true,
   setHeaders: (res, filePath) => {
     if (filePath.endsWith(".html")) {
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");

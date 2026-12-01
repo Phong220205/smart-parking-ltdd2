@@ -21,49 +21,56 @@ const KEY = 'parking_theme_v1';
 // ---------------------------------------------------------------------------
 //  BANG MAU
 // ---------------------------------------------------------------------------
+//  [DESIGN SYSTEM] Dong bo voi web (backend/public/theme.js):
+//    - Nen toi hon mot chu -> cam giac "trung tam dieu hanh ban dem"
+//    - Mau nhan xanh lam ngoc (cyan) -> cong nghe, khong neon
+//    - Mau trang thai: xanh (free) / do (occupied) / vang (mine) / tim (reserved)
+// ---------------------------------------------------------------------------
 export const DARK = {
   mode: 'dark',
   // nen
-  bg: '#0A0E15',
-  bgElev: '#111826',
-  surface: '#141C29',
-  surface2: '#1B2534',
-  surface3: '#223047',
-  border: '#26344A',
-  borderSoft: 'rgba(255,255,255,0.07)',
+  bg: '#060910',
+  bgElev: '#0F1622',
+  surface: '#0F1622',
+  surface2: '#161F2E',
+  surface3: '#1E293B',
+  border: '#22304A',
+  borderSoft: 'rgba(148,176,220,0.10)',
+  borderStrong: 'rgba(148,176,220,0.20)',
   // chu
-  text: '#E9EFF8',
-  textDim: '#93A4BC',
-  textFaint: '#64748B',
+  text: '#EAF1FB',
+  textDim: '#94A6C2',
+  textFaint: '#5E708C',
   textOnAccent: '#04121F',
   // mau chu de
   accent: '#38BDF8',
   accent2: '#818CF8',
-  accentSoft: 'rgba(56,189,248,0.14)',
+  accent3: '#22D3EE',
+  accentSoft: 'rgba(56,189,248,0.12)',
   accentBorder: 'rgba(56,189,248,0.38)',
-  headerBg: '#0D1420',
-  headerBorder: '#1E2A3D',
+  headerBg: '#0A0F1A',
+  headerBorder: 'rgba(148,176,220,0.10)',
   // trang thai
   ok: '#34D399',
-  okSoft: 'rgba(52,211,153,0.15)',
+  okSoft: 'rgba(52,211,153,0.13)',
   warn: '#FBBF24',
-  warnSoft: 'rgba(251,191,36,0.15)',
+  warnSoft: 'rgba(251,191,36,0.13)',
   danger: '#FB7185',
-  dangerSoft: 'rgba(251,113,133,0.15)',
+  dangerSoft: 'rgba(251,113,133,0.13)',
   info: '#60A5FA',
-  infoSoft: 'rgba(96,165,250,0.15)',
+  infoSoft: 'rgba(96,165,250,0.13)',
   // o do
   slotFree: '#10B981',
   slotOccupied: '#F43F5E',
   slotMine: '#F59E0B',
   slotReserved: '#8B5CF6',
   // phu
-  barTrack: 'rgba(255,255,255,0.07)',
+  barTrack: 'rgba(148,176,220,0.10)',
   shadow: '#000000',
-  shadowOpacity: 0.4,
-  inputBg: '#0F1622',
-  divider: 'rgba(255,255,255,0.08)',
-  scrim: 'rgba(0,0,0,0.6)',
+  shadowOpacity: 0.45,
+  inputBg: '#0A0F1A',
+  divider: 'rgba(148,176,220,0.10)',
+  scrim: 'rgba(4,8,16,0.62)',
 };
 
 export const LIGHT = {
@@ -72,36 +79,38 @@ export const LIGHT = {
   bgElev: '#FFFFFF',
   surface: '#FFFFFF',
   surface2: '#F5F8FD',
-  surface3: '#E9EFF8',
-  border: '#DCE4F0',
-  borderSoft: 'rgba(15,23,42,0.08)',
-  text: '#0F172A',
-  textDim: '#55647C',
-  textFaint: '#8494AB',
+  surface3: '#E9EFF9',
+  border: '#DAE3F0',
+  borderSoft: 'rgba(15,23,42,0.07)',
+  borderStrong: 'rgba(15,23,42,0.14)',
+  text: '#0B1220',
+  textDim: '#4B5C77',
+  textFaint: '#8394AC',
   textOnAccent: '#FFFFFF',
   accent: '#2563EB',
-  accent2: '#7C3AED',
-  accentSoft: 'rgba(37,99,235,0.10)',
-  accentBorder: 'rgba(37,99,235,0.30)',
+  accent2: '#6D28D9',
+  accent3: '#0891B2',
+  accentSoft: 'rgba(37,99,235,0.08)',
+  accentBorder: 'rgba(37,99,235,0.28)',
   headerBg: '#FFFFFF',
-  headerBorder: '#E4EAF3',
+  headerBorder: 'rgba(15,23,42,0.07)',
   ok: '#059669',
-  okSoft: 'rgba(5,150,105,0.12)',
+  okSoft: 'rgba(5,150,105,0.10)',
   warn: '#B45309',
-  warnSoft: 'rgba(180,83,9,0.12)',
+  warnSoft: 'rgba(180,83,9,0.10)',
   danger: '#E11D48',
-  dangerSoft: 'rgba(225,29,72,0.12)',
+  dangerSoft: 'rgba(225,29,72,0.10)',
   info: '#2563EB',
-  infoSoft: 'rgba(37,99,235,0.12)',
+  infoSoft: 'rgba(37,99,235,0.09)',
   slotFree: '#10B981',
   slotOccupied: '#E11D48',
-  slotMine: '#F59E0B',
+  slotMine: '#D97706',
   slotReserved: '#7C3AED',
-  barTrack: '#E4EBF5',
+  barTrack: 'rgba(15,23,42,0.08)',
   shadow: '#0F172A',
-  shadowOpacity: 0.08,
+  shadowOpacity: 0.09,
   inputBg: '#FFFFFF',
-  divider: 'rgba(15,23,42,0.08)',
+  divider: 'rgba(15,23,42,0.07)',
   scrim: 'rgba(15,23,42,0.35)',
 };
 
@@ -177,23 +186,32 @@ export function makeStyles(t) {
       borderBottomColor: t.headerBorder,
     },
     headerTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-    hTitle: { color: t.text, fontSize: 18, fontWeight: '800', letterSpacing: 0.2, flex: 1 },
-    hSub: { color: t.textDim, fontSize: 11.5, marginTop: 2 },
+    // [DESIGN] Logo bo goc vong + gradient accent -> nhan dang "command center"
+    brandMark: {
+      width: 40, height: 40, borderRadius: 13,
+      alignItems: 'center', justifyContent: 'center',
+      backgroundColor: t.accent,
+      shadowColor: t.accent, shadowOpacity: 0.45, shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 }, elevation: 5,
+    },
+    brandTxt: { color: t.textOnAccent, fontSize: 19, fontWeight: '900' },
+    hTitle: { color: t.text, fontSize: 17.5, fontWeight: '800', letterSpacing: 0.6, flex: 1 },
+    hSub: { color: t.textFaint, fontSize: 10.5, marginTop: 2, letterSpacing: 0.3 },
     themeBtn: {
-      width: 38, height: 38, borderRadius: 19,
+      width: 38, height: 38, borderRadius: 12,
       alignItems: 'center', justifyContent: 'center',
       backgroundColor: t.surface2, borderWidth: 1, borderColor: t.border,
     },
     themeBtnTxt: { fontSize: 17 },
-    hBadges: { flexDirection: 'row', alignItems: 'center', marginTop: 10, flexWrap: 'wrap' },
+    hBadges: { flexDirection: 'row', alignItems: 'center', marginTop: 11, flexWrap: 'wrap' },
     badge: {
       color: t.textOnAccent, paddingHorizontal: 10, paddingVertical: 4,
-      borderRadius: 9, fontSize: 10.5, fontWeight: '800', marginRight: 6,
+      borderRadius: 999, fontSize: 10.5, fontWeight: '800', marginRight: 6,
       letterSpacing: 0.3, overflow: 'hidden',
     },
     badgeGhost: {
       color: t.textDim, paddingHorizontal: 9, paddingVertical: 4,
-      borderRadius: 9, fontSize: 10.5, fontWeight: '700', marginRight: 6,
+      borderRadius: 999, fontSize: 10.5, fontWeight: '700', marginRight: 6,
       backgroundColor: t.surface2, borderWidth: 1, borderColor: t.border, overflow: 'hidden',
     },
 
@@ -207,63 +225,85 @@ export function makeStyles(t) {
       paddingTop: 8,
     },
     tabBtn: {
-      flex: 1, paddingVertical: 9, alignItems: 'center',
-      borderRadius: 10, marginHorizontal: 3, marginBottom: 8,
+      flex: 1, paddingVertical: 10, alignItems: 'center',
+      borderRadius: 12, marginHorizontal: 3, marginBottom: 8,
     },
     tabBtnAct: { backgroundColor: t.accentSoft, borderWidth: 1, borderColor: t.accentBorder },
-    tabTxt: { fontSize: 12, color: t.textDim, fontWeight: '700' },
-    tabTxtAct: { color: t.accent },
+    tabIco: { fontSize: 15, marginBottom: 3 },
+    tabTxt: { fontSize: 11, color: t.textDim, fontWeight: '700' },
+    tabTxtAct: { color: t.accent, fontWeight: '800' },
 
     // ---- Body ----
     body: { flex: 1, paddingHorizontal: 14, paddingTop: 12 },
 
     // ---- Luoi o do ----
     grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
+    // [DESIGN] O do duoc nang len thanh "chip" glass co vien sang -> co cham rieng so voi card
     slot: {
       width: '31.8%', marginHorizontal: '1.1%', marginBottom: 9,
-      borderRadius: 14, padding: 10, minHeight: 84,
+      borderRadius: 16, paddingVertical: 12, paddingHorizontal: 8, minHeight: 86,
       alignItems: 'center', justifyContent: 'center',
       borderWidth: 1, borderColor: t.borderSoft,
+      backgroundColor: t.surface,
+      shadowColor: t.shadow, shadowOpacity: t.shadowOpacity * 0.7, shadowRadius: 8,
+      shadowOffset: { width: 0, height: 3 }, elevation: 2,
     },
     slotPending: { opacity: 0.45 },
-    slotId: { fontSize: 19, fontWeight: '800', color: '#fff' },
+    slotId: { fontSize: 19, fontWeight: '900', color: '#fff', letterSpacing: 0.5 },
     slotSt: { color: 'rgba(255,255,255,0.92)', fontWeight: '700', fontSize: 10, marginTop: 2 },
     slotU: { color: 'rgba(255,255,255,0.85)', fontSize: 9.5, marginTop: 1 },
+    // Vien sang trang tren moi o do (chi con o da thuc su)
+    slotGlow: {
+      position: 'absolute', top: 0, left: 8, right: 8, height: 3,
+      borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.55)',
+    },
 
     // ---- Card ----
     card: {
-      backgroundColor: t.surface, borderRadius: 16, padding: 14, marginTop: 10,
+      backgroundColor: t.surface, borderRadius: 18, padding: 16, marginTop: 12,
       borderWidth: 1, borderColor: t.borderSoft,
-      shadowColor: t.shadow, shadowOpacity: t.shadowOpacity, shadowRadius: 10,
-      shadowOffset: { width: 0, height: 3 }, elevation: 3,
+      shadowColor: t.shadow, shadowOpacity: t.shadowOpacity, shadowRadius: 14,
+      shadowOffset: { width: 0, height: 5 }, elevation: 4,
     },
-    rowTitle: { fontSize: 14.5, fontWeight: '800', color: t.text },
-    rowSub: { fontSize: 11.5, color: t.textDim, marginTop: 3, lineHeight: 16 },
+    // [DESIGN] Tieu de card co "vien sang" ben trai -> phan cap thi giac
+    cardHead: { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
+    cardAccent: {
+      width: 3, height: 15, borderRadius: 2, marginRight: 9,
+      backgroundColor: t.accent,
+    },
+    rowTitle: { fontSize: 14.5, fontWeight: '800', color: t.text, flex: 1 },
+    rowSub: { fontSize: 11.5, color: t.textFaint, marginTop: 3, lineHeight: 16 },
 
     // ---- Buttons ----
     row: { flexDirection: 'row', justifyContent: 'space-between' },
     btn: {
-      flex: 1, backgroundColor: t.accent, paddingVertical: 12, borderRadius: 12,
+      flex: 1, backgroundColor: t.accent, paddingVertical: 13, borderRadius: 13,
       marginHorizontal: 4, alignItems: 'center', justifyContent: 'center',
+      shadowColor: t.accent, shadowOpacity: 0.28, shadowRadius: 9,
+      shadowOffset: { width: 0, height: 3 }, elevation: 3,
     },
-    btnT: { color: '#fff', fontWeight: '800', fontSize: 13 },
+    btnT: { color: t.textOnAccent, fontWeight: '800', fontSize: 13 },
     btnGhost: {
-      flex: 1, backgroundColor: t.surface2, paddingVertical: 12, borderRadius: 12,
+      flex: 1, backgroundColor: t.surface2, paddingVertical: 13, borderRadius: 13,
       marginHorizontal: 4, alignItems: 'center', justifyContent: 'center',
       borderWidth: 1, borderColor: t.border,
     },
     btnGhostT: { color: t.text, fontWeight: '800', fontSize: 13 },
     btnSm: {
-      paddingVertical: 7, paddingHorizontal: 12, borderRadius: 9,
-      backgroundColor: t.surface3, marginRight: 5, marginTop: 5,
+      paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10,
+      backgroundColor: t.surface3, marginRight: 6, marginTop: 6,
+      borderWidth: 1, borderColor: t.borderSoft,
     },
     btnSmT: { color: t.text, fontWeight: '700', fontSize: 11 },
 
     // ---- Inputs ----
-    lbl: { fontSize: 11.5, color: t.textDim, marginTop: 10, marginBottom: 5, fontWeight: '700' },
+    lbl: {
+      fontSize: 10.5, color: t.textDim, marginTop: 12, marginBottom: 6,
+      fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase',
+    },
     inp: {
-      borderWidth: 1, borderColor: t.border, borderRadius: 12, paddingHorizontal: 13,
-      paddingVertical: 11, backgroundColor: t.inputBg, fontSize: 14, color: t.text,
+      borderWidth: 1, borderColor: t.border, borderRadius: 13, paddingHorizontal: 14,
+      paddingVertical: 12, backgroundColor: t.inputBg, fontSize: 14, color: t.text,
     },
 
     // ---- Misc text ----
@@ -318,6 +358,40 @@ export function makeStyles(t) {
     miniTxtAct: { color: '#fff' },
 
     msg: { marginTop: 10, fontSize: 12.5, fontWeight: '700' },
+
+    // ---- Chart container ----
+    // [DESIGN] Container co chieu cao co dinh de khong bi "nhay" khi Chart render
+    chartBox: {
+      height: 168, borderRadius: 16, marginTop: 12, overflow: 'hidden',
+      backgroundColor: t.surface2, borderWidth: 1, borderColor: t.borderSoft,
+    },
+    chartBoxLg: { height: 210 },
+
+    // ---- Status chip ----
+    chip: {
+      flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9,
+      paddingVertical: 4, borderRadius: 999, marginRight: 6, marginTop: 5,
+      backgroundColor: t.surface3, borderWidth: 1, borderColor: t.borderSoft,
+    },
+    chipDot: { width: 6, height: 6, borderRadius: 3, marginRight: 6 },
+    chipTxt: { fontSize: 10.5, fontWeight: '700', color: t.textDim },
+
+    // ---- Empty state ----
+    empty: { alignItems: 'center', paddingVertical: 44, paddingHorizontal: 24 },
+    emptyIcon: {
+      width: 62, height: 62, borderRadius: 20, alignItems: 'center', justifyContent: 'center',
+      backgroundColor: t.surface2, borderWidth: 1, borderColor: t.borderSoft, marginBottom: 14,
+    },
+    emptyIconTxt: { fontSize: 26 },
+    emptyTitle: { fontSize: 14.5, fontWeight: '800', color: t.text, marginBottom: 5 },
+    emptyDesc: { fontSize: 12, color: t.textFaint, textAlign: 'center', lineHeight: 18 },
+
+    // ---- Section divider / eyebrow ----
+    eyebrow: {
+      fontSize: 10, color: t.textFaint, fontWeight: '800', letterSpacing: 1.2,
+      textTransform: 'uppercase', marginTop: 16, marginBottom: 8,
+    },
+    divider: { height: 1, backgroundColor: t.divider, marginVertical: 12 },
   });
 }
 

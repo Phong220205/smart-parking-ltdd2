@@ -19,13 +19,18 @@ import { useTheme, useStyles } from '../theme';
 import * as API from '../api';
 
 // =============================== HEADER ======================================
+// [UI 2026-11-30] Header bo "brand mark" bo goc vong + cham sang, tach phan
+// danh tinh san pham voi phan trang thai he thong. Tac nhan mot cham.
 export function Header({ online, gate, freeCount, myId }) {
   const { t, isDark, toggle } = useTheme();
   const s = useStyles(t);
   return (
     <View style={s.header}>
       <View style={s.headerTop}>
-        <View style={{ flex: 1 }}>
+        <View style={s.brandMark}>
+          <Text style={s.brandTxt}>P</Text>
+        </View>
+        <View style={{ flex: 1, marginLeft: 11 }}>
           <Text style={s.hTitle}>SMART PARKING</Text>
           <Text style={s.hSub}>Bãi đỗ xe thông minh · IoT</Text>
         </View>
@@ -52,7 +57,24 @@ export function Header({ online, gate, freeCount, myId }) {
   );
 }
 
-// =============================== TAB BAR ====================================
+// =========================== EMPTY STATE ====================================
+// [UI 2026-11-30] Khong bao gio de man hinh trong vo nghia. Icon trong khung
+// glass + tieu de + mo ta ngan -> nguoi dung biet phai lam gi tiep theo.
+export function EmptyState({ icon = '🗂️', title, desc }) {
+  const { t } = useTheme();
+  const s = useStyles(t);
+  return (
+    <View style={s.empty}>
+      <View style={s.emptyIcon}>
+        <Text style={s.emptyIconTxt}>{icon}</Text>
+      </View>
+      <Text style={s.emptyTitle}>{title}</Text>
+      {!!desc && <Text style={s.emptyDesc}>{desc}</Text>}
+    </View>
+  );
+}
+
+// =========================== TAB BAR ====================================
 export function TabBar({ tab, onChange }) {
   const { t } = useTheme();
   const s = useStyles(t);
@@ -66,7 +88,7 @@ export function TabBar({ tab, onChange }) {
             onPress={() => onChange(k)}
             style={[s.tabBtn, act && s.tabBtnAct]}
           >
-            <Text style={{ fontSize: 17, marginBottom: 2 }}>{icon}</Text>
+            <Text style={[s.tabIco, act && { opacity: 1 }]}>{icon}</Text>
             <Text style={[s.tabTxt, act && s.tabTxtAct]}>{l}</Text>
           </Pressable>
         );
@@ -114,16 +136,20 @@ export function ParkingTab({
           const info = { id, occupied: false, reservedBy: null, ...(slots[id] || {}) };
           const isPending = Object.values(pending).includes(id);
           const bg = slotColor(info, cfg.myId, t);
+          const isSel = id === sel;
           return (
             <Pressable
               key={id}
               style={[
                 s.slot,
-                { backgroundColor: bg, borderColor: id === sel ? t.text : 'transparent' },
+                { backgroundColor: bg },
+                isSel && { borderColor: t.text, borderWidth: 1.5 },
                 isPending && s.slotPending,
               ]}
               onPress={() => pick(id, info)}
             >
+              {/* Vien sang tren -> o dang chon/hoat dong cham mat */}
+              {!isPending && <View style={s.slotGlow} />}
               <Text style={s.slotId}>{id}</Text>
               <Text style={s.slotSt}>{slotLabel(info, cfg.myId)}</Text>
               {!!info.reservedBy && <Text style={s.slotU}>{info.reservedBy}</Text>}
@@ -136,7 +162,10 @@ export function ParkingTab({
 
       {/* Thao tac tren o dang chon */}
       <View style={s.card}>
-        <Text style={s.rowTitle}>🎯 Thao tác ô {sel}</Text>
+        <View style={s.cardHead}>
+          <View style={s.cardAccent} />
+          <Text style={s.rowTitle}>Thao tác ô {sel}</Text>
+        </View>
         <Text style={s.rowSub}>
           Trạng thái: {slotLabel(selSlot, cfg.myId)}
           {selSlot.reservedBy ? ` • người giữ: ${selSlot.reservedBy}` : ''}
@@ -291,9 +320,16 @@ export function ParkingTab({
       )}
 
       {/* Nhat ky */}
-      <Text style={s.h2}>📋 Nhật ký</Text>
-      {log.length === 0 && <Text style={s.note}>Chưa có sự kiện nào.</Text>}
-      {log.map((l, i) => <Text key={i} style={s.log}>{l}</Text>)}
+      <Text style={s.h2}>📋 Nhật ký sự kiện</Text>
+      {log.length === 0 ? (
+        <EmptyState
+          icon="📡"
+          title="Chưa có sự kiện nào"
+          desc="Log realtime sẽ hiển thị ngay khi có tin nhắn MQTT từ backend hoặc thiết bị IoT."
+        />
+      ) : (
+        log.map((l, i) => <Text key={i} style={s.log}>{l}</Text>)
+      )}
     </View>
   );
 }
@@ -317,30 +353,42 @@ export function HistoryTab({ receipts, bookings }) {
       </View>
 
       <Text style={s.h2}>🧾 Hóa đơn tính phí</Text>
-      {receipts.length === 0 && (
-        <Text style={s.note}>Chưa có hóa đơn. (Cần Backend chạy + xe ra khỏi ô)</Text>
-      )}
-      {receipts.map((r, i) => (
-        <View key={i} style={s.rowItem}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.rowTitle}>Ô {r.slot} — {r.user || 'KHACH'}</Text>
-            <Text style={s.rowSub}>{r.minutes || 0} phút • {fmtTime(r.ts)}</Text>
+      {receipts.length === 0 ? (
+        <EmptyState
+          icon="🧾"
+          title="Chưa có hóa đơn"
+          desc="Hóa đơn được tạo khi xe ra khỏi ô đỗ và hệ thống tính phí theo thời gian gửi xe."
+        />
+      ) : (
+        receipts.map((r, i) => (
+          <View key={i} style={s.rowItem}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.rowTitle}>Ô {r.slot} — {r.user || 'KHACH'}</Text>
+              <Text style={s.rowSub}>{r.minutes || 0} phút • {fmtTime(r.ts)}</Text>
+            </View>
+            <Text style={s.rowVal}>{money(r.fee)}</Text>
           </View>
-          <Text style={s.rowVal}>{money(r.fee)}</Text>
-        </View>
-      ))}
+        ))
+      )}
 
       <Text style={s.h2}>📌 Lịch sử đặt chỗ</Text>
-      {bookings.length === 0 && <Text style={s.note}>Chưa có lịch sử đặt chỗ.</Text>}
-      {bookings.map((b, i) => (
-        <View key={i} style={s.rowItem}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.rowTitle}>Ô {b.slot} — {b.user || '-'}</Text>
-            <Text style={s.rowSub}>{b.action} • {fmtTime(b.ts)}</Text>
+      {bookings.length === 0 ? (
+        <EmptyState
+          icon="📌"
+          title="Chưa có lịch sử đặt chỗ"
+          desc="Thao tác đặt/hủy chỗ trên ô đỗ sẽ được ghi lại tại đây theo thời gian thực."
+        />
+      ) : (
+        bookings.map((b, i) => (
+          <View key={i} style={s.rowItem}>
+            <View style={{ flex: 1 }}>
+              <Text style={s.rowTitle}>Ô {b.slot} — {b.user || '-'}</Text>
+              <Text style={s.rowSub}>{b.action} • {fmtTime(b.ts)}</Text>
+            </View>
+            <Text style={[s.tag, b.ok ? s.tagOk : s.tagNo]}>{b.ok ? 'OK' : 'LỖI'}</Text>
           </View>
-          <Text style={[s.tag, b.ok ? s.tagOk : s.tagNo]}>{b.ok ? 'OK' : 'LỖI'}</Text>
-        </View>
-      ))}
+        ))
+      )}
     </View>
   );
 }
@@ -385,6 +433,10 @@ export function StatsTab({ stats, onRefresh }) {
 
       <Text style={s.h2}>📈 Doanh thu 7 ngần gần nhất</Text>
       <View style={s.card}>
+        <View style={s.cardHead}>
+          <View style={s.cardAccent} />
+          <Text style={s.rowTitle}>Biểu đồ doanh thu</Text>
+        </View>
         {stats.days.map((d) => (
           <View key={d.date} style={s.barRow}>
             <Text style={s.barLbl}>{d.date.slice(5)}</Text>
@@ -398,6 +450,10 @@ export function StatsTab({ stats, onRefresh }) {
 
       <Text style={s.h2}>⏰ Doanh thu theo giờ</Text>
       <View style={s.card}>
+        <View style={s.cardHead}>
+          <View style={[s.cardAccent, { backgroundColor: t.ok }]} />
+          <Text style={s.rowTitle}>Phân bố theo khung giờ</Text>
+        </View>
         {stats.byHour.map((v, h) => (
           <View key={h} style={s.hourRow}>
             <Text style={s.hourLbl}>{h}h</Text>
@@ -410,16 +466,23 @@ export function StatsTab({ stats, onRefresh }) {
 
       <Text style={s.h2}>👥 Top người dùng</Text>
       <View style={s.card}>
-        {(stats.topUsers || []).length === 0 && <Text style={s.note}>Chưa có dữ liệu.</Text>}
-        {(stats.topUsers || []).map((u, i) => (
-          <View key={i} style={s.barRow}>
-            <Text style={s.barLbl}>{u.user}</Text>
-            <View style={s.barTrack}>
-              <View style={[s.barFill, { backgroundColor: t.accent2, width: `${Math.min(100, u.sessions * 12)}%` }]} />
+        <View style={s.cardHead}>
+          <View style={[s.cardAccent, { backgroundColor: t.accent2 }]} />
+          <Text style={s.rowTitle}>Người dùng tích cực nhất</Text>
+        </View>
+        {(stats.topUsers || []).length === 0 ? (
+          <Text style={s.note}>Chưa có dữ liệu người dùng. Thống kê sẽ có dữ liệu sau khi có lượt xe gửi.</Text>
+        ) : (
+          (stats.topUsers || []).map((u, i) => (
+            <View key={i} style={s.barRow}>
+              <Text style={s.barLbl}>{u.user}</Text>
+              <View style={s.barTrack}>
+                <View style={[s.barFill, { backgroundColor: t.accent2, width: `${Math.min(100, u.sessions * 12)}%` }]} />
+              </View>
+              <Text style={s.barVal}>{u.sessions} lượt</Text>
             </View>
-            <Text style={s.barVal}>{u.sessions} lượt</Text>
-          </View>
-        ))}
+          ))
+        )}
       </View>
 
       <Pressable style={[s.btn, { marginTop: 14 }]} onPress={onRefresh}>
@@ -467,11 +530,23 @@ export function AccountTab({ user, cfg, onLogin, onLogout, onCfg }) {
   if (user) {
     return (
       <View>
+        {/* The "profile card" - avatar tron + ten -> co cham rieng, khong phai text thuan */}
         <View style={s.card}>
-          <Text style={s.h2}>Đã đăng nhập</Text>
-          <Text style={[s.rowTitle, { marginTop: 8 }]}>👤 {user.name || user.username}</Text>
-          <Text style={s.rowSub}>Mã: {user.username} • Biển số: {user.plate || 'chưa cập nhật'}</Text>
-          <Text style={s.rowSub}>Đang dùng làm {cfg.myId} trong thao tác đặt chỗ.</Text>
+          <View style={s.cardHead}>
+            <View style={[s.cardAccent, { backgroundColor: t.ok }]} />
+            <Text style={s.rowTitle}>Hồ sơ người dùng</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6 }}>
+            <View style={s.brandMark}>
+              <Text style={s.brandTxt}>{(user.name || user.username || '?').charAt(0).toUpperCase()}</Text>
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={[s.rowTitle, { fontSize: 16 }]}>{user.name || user.username}</Text>
+              <Text style={s.rowSub}>Mã: {user.username} • Biển số: {user.plate || 'chưa cập nhật'}</Text>
+            </View>
+          </View>
+          <View style={s.divider} />
+          <Text style={s.rowSub}>Đang dùng làm <Text style={{ color: t.accent, fontWeight: '800' }}>{cfg.myId}</Text> trong thao tác đặt chỗ.</Text>
         </View>
         <Pressable style={[s.btn, { backgroundColor: t.danger, marginTop: 12 }]} onPress={onLogout}>
           <Text style={s.btnT}>🚪 ĐĂNG XUẤT</Text>
@@ -492,6 +567,12 @@ export function AccountTab({ user, cfg, onLogin, onLogout, onCfg }) {
       </View>
 
       <View style={s.card}>
+        <View style={s.cardHead}>
+          <View style={s.cardAccent} />
+          <Text style={s.rowTitle}>
+            {mode === 'login' ? 'Đăng nhập hệ thống' : 'Tạo tài khoản mới'}
+          </Text>
+        </View>
         <Text style={s.lbl}>Tên đăng nhập</Text>
         <TextInput
           style={s.inp}
