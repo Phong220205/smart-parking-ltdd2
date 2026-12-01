@@ -121,19 +121,69 @@ code{
 .rail-collapse{
   margin-left:auto;width:30px;height:30px;flex:0 0 30px;
   display:grid;place-items:center;border-radius:9px;
-  background:transparent;border:1px solid var(--border-soft);
+  background:var(--surface-2);border:1px solid var(--border-soft);
   color:var(--text-dim);font-size:13px;
-  transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease);
+  transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),
+             transform var(--dur-base) var(--ease);
 }
-.rail-collapse:hover{background:var(--surface-2);color:var(--text)}
-.is-collapsed .rail-collapse{margin-left:0;transform:rotate(180deg)}
+.rail-collapse:hover{background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent)}
+
+/* [FIX] Khi sidebar THU GON, nút mo rong phai NOI BAT + co tooltip.
+   Truoc day nut '‹' bi xoay 180deg, mau text-dim tren nen trong suot ->
+   gan nhu vo hinh, nguoi dung khong biet phai bam gi de mo lai menu.
+   -> Nut duoc lam noi bat (nen accent + vien accent) + them tooltip
+      'Mo menu' khi hover, luon hien tren man hinh khi thu gon. */
+.is-collapsed .rail-collapse{
+  margin-left:0;transform:rotate(180deg);
+  background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent);
+  box-shadow:0 0 0 3px var(--accent-soft);
+}
+.is-collapsed .rail-collapse:hover{
+  background:var(--accent);border-color:var(--accent);color:var(--on-accent);
+}
+/* Tooltip khi thu gon */
+.is-collapsed .rail-collapse::after{
+  content:"Mở menu";position:absolute;left:calc(100% + 10px);top:50%;
+  transform:translateY(-50%);
+  padding:5px 10px;border-radius:8px;white-space:nowrap;
+  font-size:11px;font-weight:700;letter-spacing:.02em;
+  background:var(--surface-3);color:var(--text);
+  border:1px solid var(--border);box-shadow:0 6px 18px var(--shadow);
+  opacity:0;pointer-events:none;
+  transition:opacity var(--dur-fast) var(--ease);
+}
+.is-collapsed .rail-collapse:hover::after{opacity:1}
+.rail-collapse{position:relative}
+/* [FIX] Khi thu gon: CHU duoc an (opacity 0) nhung ICON phai LUON hien.
+   Truoc day rule `.is-collapsed .nav-item span` an ca icon + chu -> khi thu gon
+   sidebar trong khong ro, nguoi dung khong biet co bao nhiem chuc nang.
+   -> Icon luon hien (chi an text span), kem tooltip ten tab khi hover. */
 .is-collapsed .brand-txt,
 .is-collapsed .rail-label,
-.is-collapsed .nav-item span,
 .is-collapsed .rail-foot-text{opacity:0;pointer-events:none}
+/* An CHI phan chu, KHONG an icon */
+.is-collapsed .nav-item > span:not(.nav-ico):not(.rail-badge){opacity:0;pointer-events:none}
 .is-collapsed .rail-head{justify-content:center;padding-left:0;padding-right:0}
 .is-collapsed .nav-item{justify-content:center;padding-left:0;padding-right:0}
 .is-collapsed .rail-sec-title{opacity:0;height:12px}
+
+/* Tooltip ten TAB khi sidebar thu gon */
+.nav-item::after{
+  content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;
+  transform:translateY(-50%);
+  padding:5px 10px;border-radius:8px;white-space:nowrap;
+  font-size:11px;font-weight:700;
+  background:var(--surface-3);color:var(--text);
+  border:1px solid var(--border);box-shadow:0 6px 18px var(--shadow);
+  opacity:0;pointer-events:none;z-index:30;
+  transition:opacity var(--dur-fast) var(--ease);
+}
+/* [FIX] .rail co overflow:hidden -> tooltip nam ngoai se bi CAT.
+   -> Khi sidebar thu gon, cho phep tooltip tho ra (overflow visible)
+      va cuon theo chieu doc. */
+.is-collapsed .rail{overflow-x:visible}
+.is-collapsed .rail-nav{overflow-x:visible}
+.is-collapsed .nav-item:hover::after{opacity:1}
 
 /* --- Nav --- */
 .rail-nav{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;margin:0 -4px;padding:0 4px}
@@ -447,6 +497,21 @@ input:focus,select:focus{
 .note--warn{color:var(--warn)}
 .note--ok{color:var(--ok)}
 
+/* ---------- THE CANH BAO LUU TRU ---------- */
+/* [FIX] Cho nguoi dung thay ngay du lieu co ben vung hay khong
+   (Render free: container moi = mat du lieu neu khong gan Disk). */
+.storage-note{
+  padding:14px 16px;border-radius:var(--r-sm);
+  border:1px solid var(--border-soft);background:var(--surface-2);
+  line-height:1.8;
+}
+.storage-note--ok{border-color:rgba(52,211,153,.32);background:var(--ok-soft)}
+.storage-note--warn{border-color:rgba(251,191,36,.40);background:var(--warn-soft)}
+.storage-note b{font-weight:800}
+.storage-ok{color:var(--ok)}
+.storage-warn{color:var(--warn)}
+.storage-note .dim{color:var(--text-faint)}
+
 /* =================== TWIN / MAP =================== */
 .twin-shell{
   position:relative;border-radius:var(--r-md);overflow:hidden;
@@ -707,18 +772,68 @@ tbody tr.row-new{animation:rowIn var(--dur-slow) var(--ease)}
 .modal-acts{display:flex;gap:9px;justify-content:flex-end}
 
 /* =================== RESPONSIVE =================== */
+/* ---------- NUT MO SIDEBAR (tablet/mobile) ---------- */
+/* Mac dinh AN tren man hinh lon (chi can sidebar thu gon binh thuong).
+   Tren man hinh nho -> hien ra, bam de keo sidebar overlay vao. */
+.rail-burger{
+  display:none;
+  position:relative;z-index:70;   /* [FIX] luon bam duoc ke ca khi sidebar overlay dang mo */
+  width:38px;height:38px;flex:0 0 38px;
+  align-items:center;justify-content:center;
+  border-radius:11px;font-size:17px;line-height:1;
+  background:var(--surface-2);border:1px solid var(--border-soft);
+  color:var(--text-dim);
+  transition:background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease);
+}
+.rail-burger:hover{background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent)}
+.rail-scrim{display:none}
+
 @media(max-width:1180px){
   .twin-layout{grid-template-columns:1fr}
   .grid-3{grid-template-columns:1fr 1fr}
 }
 @media(max-width:1024px){
-  .shell{grid-template-columns:var(--rail-w-collapsed) minmax(0,1fr)}
-  .rail{width:var(--rail-w-collapsed)}
-  .rail .brand-txt,.rail .nav-item span,.rail .rail-label,.rail .rail-foot-text{opacity:0;pointer-events:none}
-  .rail-head{justify-content:center;padding-left:0;padding-right:0}
-  .nav-item{justify-content:center;padding-left:0;padding-right:0}
-  .rail-sec-title{opacity:0;height:12px}
-  .rail-collapse{display:none}
+  /* [FIX] Tablet: KHONG thu gon sidebar vinh vien (an chu -> "khong thay chu gi").
+     -> Sidebar tro thanh OVERLAY: mac dinh AN, mo ra khi bam nut menu.
+        Chu luon hien khi mo, khong bao gio bi an vinh vien tren man hinh nho. */
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .rail{
+    position:fixed;left:0;top:0;bottom:0;z-index:60;
+    width:var(--rail-w);max-width:86vw;
+    transform:translateX(-100%);
+    transition:transform var(--dur-base) var(--ease);
+    box-shadow:0 0 40px rgba(0,0,0,.35);
+  }
+  .shell.rail-open .rail{transform:translateX(0)}
+  .rail .brand-txt,.rail .nav-item span,.rail .rail-label,.rail .rail-foot-text{opacity:1;pointer-events:auto}
+  .rail-head{justify-content:flex-start}
+  .nav-item{justify-content:flex-start}
+  .rail-sec-title{opacity:1;height:auto}
+  .rail-collapse{display:grid}
+  /* [FIX] Trong che do overlay, nut '‹' la nut DONG -> phai tro ve phai (›)
+     chu khong xoay 180 (nguoi dung quen nut collapse ben trai). */
+  .rail-collapse{transform:none;font-size:15px}
+  /* Nut mo menu tren topbar (chi hien tren man hinh nho) */
+  .rail-burger{display:grid}
+  /* [FIX] Khi sidebar overlay MO, nut ☰ phai luon bam duoc.
+     -> Dua nut ra khoi flow topbar, neo fixed o goc tren trai,
+        z-index cao hon sidebar (60) de khong bi che. */
+  .topbar{padding-left:14px}
+  .rail-burger{
+    position:fixed;left:14px;top:14px;z-index:80;
+    box-shadow:0 6px 18px var(--shadow);
+  }
+  .shell.rail-open .rail-burger{
+    background:var(--surface-3);color:var(--accent);
+    border-color:var(--accent-border);
+  }
+  /* Lop phu lam mo vien sau khi mo sidebar */
+  .rail-scrim{
+    position:fixed;inset:0;z-index:55;background:var(--scrim);
+    opacity:0;pointer-events:none;transition:opacity var(--dur-base) var(--ease);
+    display:block;
+  }
+  .shell.rail-open .rail-scrim{opacity:1;pointer-events:auto}
   .grid-2{grid-template-columns:1fr}
 }
 @media(max-width:900px){
@@ -757,8 +872,7 @@ tbody tr.row-new{animation:rowIn var(--dur-slow) var(--ease)}
   }
 }
 
-/* ---------- Scrollbar ---------- */
-::-webkit-scrollbar{width:9px;height:9px}
+/* ---------- Scrollbar ---------- */::-webkit-scrollbar{width:9px;height:9px}
 ::-webkit-scrollbar-track{background:transparent}
 ::-webkit-scrollbar-thumb{
   background:var(--surface-3);border-radius:99px;

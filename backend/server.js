@@ -180,6 +180,59 @@ function restoreFromBackup() {
 loadDb();
 restoreFromBackup();
 
+// ---------------------------------------------------------------------------
+//  [FIX] PHAT HIEN THIEU RENDER DISK -> CANH BAO RO RANG
+//
+//  VAN DE: Render free tier - moi lan deploy/restart tao container MOI,
+//  filesystem bi xoa sach. Neu DATA_FILE nam trong source duoc clone
+//  (`/opt/render/project/src/...`) thi parking.json + .bak BI XOA ->
+//  mat toan bo lich su (hoa don, dat cho, tai khoan).
+//
+//  GIAI PHAP: Render.yaml tro DATA_FILE vao Render Disk
+//  (`/opt/render/parking-data/parking.json`) => du lieu song qua moi deploy.
+//
+//  NEU CHUA GAN DISK (hoac nguoi dung dat DATA_FILE sai) -> backend van
+//  chay binh thuong nhung PHAI BAO LO RO rang, kem con so sanh:
+//    - data trong RAM (se mat khi restart)
+//    - data tren dia (mat ngay)
+//  -> dashboard hien bang cam bao + /api/health/deep tra truong canhBao.
+// ---------------------------------------------------------------------------
+function detectPersistentStorage() {
+  const file = DATA_FILE;
+  const onRender = !!process.env.RENDER || fs.existsSync("/opt/render");
+  // Thu do xem file co nam trong thu muc source (bi xoa khi deploy) hay khong
+  let risky = false;
+  try {
+    const norm = file.replace(/\\/g, "/");
+    if (/\/opt\/render\/project\/src\//.test(norm)) risky = true;
+    // Thu kiem tra: ghi thu file roi xoa - neu khong ghi duoc => khong co quyen
+    const probe = file + ".probe";
+    fs.writeFileSync(probe, "1");
+    fs.unlinkSync(probe);
+  } catch {
+    risky = true;
+  }
+  return {
+    persistent: !risky,
+    onRender,
+    file,
+    hint: risky
+      ? "Dữ liệu đang lưu trong thư mục source của Render -> MẤT khi deploy/restart. " +
+        "Hãy gắn Render Disk (mountPath /opt/render/parking-data) và đặt DATA_FILE=/opt/render/parking-data/parking.json."
+      : "Dữ liệu được lưu trên Render Disk -> sống sót qua restart/deploy.",
+  };
+}
+const STORAGE = detectPersistentStorage();
+if (STORAGE.onRender && !STORAGE.persistent) {
+  console.warn("!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!");
+  console.warn("! CẢNH BÁO: DU LIEU SE BI MAT KHI RESTART/DEPLOY !");
+  console.warn("! " + STORAGE.hint);
+  console.warn("! File: " + STORAGE.file);
+  console.warn("!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!");
+} else if (STORAGE.onRender) {
+  console.log("[DB] Luu tren Render Disk -> du lieu song qua restart:", STORAGE.file);
+}
+
 // ============================ TIEN ICH ======================================
 const now = () => Date.now();
 
@@ -802,6 +855,13 @@ app.get("/api/health/deep", (req, res) => {
       users: db.users.length,
       rfidLog: db.rfidLog.length,
       events: db.events.length,
+    },
+    // [FIX] Trang thai luu tru: co "ben vung" (song qua restart) hay khong.
+    //   persistent=false => du lieu se MAT moi lan deploy/restart.
+    storage: {
+      persistent: STORAGE.persistent,
+      onRender: STORAGE.onRender,
+      hint: STORAGE.hint,
     },
     counters: db.counters,
     memory: process.memoryUsage().heapUsed,

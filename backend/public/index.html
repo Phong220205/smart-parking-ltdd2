@@ -26,22 +26,22 @@
 
     <nav class="rail-nav" id="railNav">
       <div class="rail-sec-title">Điều khiển</div>
-      <button class="nav-item act" data-tab="parking">
+      <button class="nav-item act" data-tab="parking" data-tip="Digital Twin">
         <span class="nav-ico">🛰️</span><span>Digital Twin</span>
       </button>
-      <button class="nav-item" data-tab="stats">
+      <button class="nav-item" data-tab="stats" data-tip="Phân tích">
         <span class="nav-ico">📊</span><span>Phân tích</span>
       </button>
 
       <div class="rail-sec-title">Hệ thống</div>
-      <button class="nav-item" data-tab="history">
+      <button class="nav-item" data-tab="history" data-tip="Lịch sử">
         <span class="nav-ico">🧾</span><span>Lịch sử</span>
         <span class="nav-badge" id="badgeHistory" hidden>0</span>
       </button>
-      <button class="nav-item" data-tab="users">
+      <button class="nav-item" data-tab="users" data-tip="Người dùng">
         <span class="nav-ico">👤</span><span>Người dùng</span>
       </button>
-      <button class="nav-item" data-tab="settings">
+      <button class="nav-item" data-tab="settings" data-tip="Cấu hình">
         <span class="nav-ico">⚙️</span><span>Cấu hình</span>
       </button>
     </nav>
@@ -57,10 +57,15 @@
     </div>
   </aside>
 
+  <!-- [FIX] Lop phu lam mo vien: bam ra ngoai sidebar de dong lai (mobile) -->
+  <div class="rail-scrim" id="railScrim"></div>
+
   <!-- ==================== MAIN ==================== -->
   <div class="main">
 
     <header class="topbar">
+      <!-- [FIX] Nut mo sidebar tren man hinh nho (tablet/mobile) -->
+      <button class="rail-burger" id="railBurger" aria-label="Mở menu" title="Mở menu">☰</button>
       <div class="topbar-title">
         <h2 id="pageTitle">Digital Twin · Bãi đỗ xe</h2>
         <p id="pageSub">Quan sát toàn bộ bãi theo thời gian thực</p>
@@ -275,6 +280,13 @@
         </div>
 
         <div class="card">
+          <div class="card-head"><h3>Trạng thái lưu trữ dữ liệu</h3></div>
+          <div id="storageBox" class="note">
+            Đang kiểm tra…
+          </div>
+        </div>
+
+        <div class="card">
           <div class="card-head"><h3>Endpoint có sẵn</h3></div>
           <p class="note">
             <code>GET /api/status</code> — sơ đồ realtime · <code>GET /api/stats</code> — thống kê doanh thu<br>
@@ -366,6 +378,7 @@ function showTab(name){
   if(name==='stats') loadStats();
   if(name==='users') loadUsers();
   if(name==='history') loadHistory();
+  if(name==='settings') loadStorage();
 }
 document.querySelectorAll('.nav-item').forEach(b=>{
   b.addEventListener('click',()=>showTab(b.dataset.tab));
@@ -373,10 +386,56 @@ document.querySelectorAll('.nav-item').forEach(b=>{
 
 /* Thu gon / mo rong sidebar */
 $('railToggle').addEventListener('click',()=>{
+  // [FIX] Tren man hinh nho sidebar la OVERLAY -> nut '‹' co nghia DONG menu,
+  // khong phai thu gon (thu gon se an chu -> khong thay chu gi).
+  if(window.innerWidth<=1024){
+    $('shell').classList.remove('rail-open');
+    return;
+  }
   $('shell').classList.toggle('is-collapsed');
   try{ localStorage.setItem('parking_rail', $('shell').classList.contains('is-collapsed')?'1':'0'); }catch(e){}
 });
 try{ if(localStorage.getItem('parking_rail')==='1') $('shell').classList.add('is-collapsed'); }catch(e){}
+
+/* [FIX] Tren MAN HINH RONG, sidebar thu gon lam mat chu -> nguoi dung
+   "khong thay chu gi". => Tren mobile/tablet sidebar la OVERLAY
+   (mac dinh dong, bam ☰ de mo) - CHU LUON HIEN khi mo.
+   Tren man hinh lon: giu trang thai thu gon nguoi dung da chon. */
+(function fitRail(){
+  const shell=$('shell');
+  const apply=()=>{
+    if(window.innerWidth<=1024){
+      // Overlay: luon dong mac dinh, bo class thu gon (chu phai an)
+      shell.classList.remove('is-collapsed','rail-open');
+    }else{
+      shell.classList.remove('rail-open');
+      try{ if(localStorage.getItem('parking_rail')==='1') shell.classList.add('is-collapsed'); }
+      catch(e){}
+    }
+  };
+  apply();
+  let t;
+  window.addEventListener('resize',()=>{ clearTimeout(t); t=setTimeout(apply,150); });
+})();
+
+/* [FIX] Nut mo sidebar tren man hinh nho (tablet/mobile) */
+(function(){
+  const shell=$('shell'), burger=$('railBurger'), scrim=$('railScrim');
+  if(!burger) return;
+  const open=()=>shell.classList.add('rail-open');
+  const close=()=>shell.classList.remove('rail-open');
+  burger.addEventListener('click',()=>{
+    shell.classList.contains('rail-open')?close():open();
+  });
+  scrim && scrim.addEventListener('click',close);
+  // Bam vao menu -> dong sidebar lai (tru "Lich su" badge)
+  document.querySelectorAll('.nav-item').forEach(b=>{
+    b.addEventListener('click',()=>{ if(window.innerWidth<=1024) close(); });
+  });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+  // Resize tu man hinh nho -> lon: bo trang thai overlay
+  window.addEventListener('resize',()=>{ if(window.innerWidth>1024) close(); });
+})();
 
 /* ---------------- THEME ---------------- */
 (function initTheme(){
@@ -651,6 +710,33 @@ async function loadUsers(){
       `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.name||'')}</td><td>${esc(u.plate||'')}</td><td>${u.sessions||0}</td><td><b class="money">${fmtMoney(u.spent)}</b></td></tr>`).join('')
       : emptyRow(5,'👤','Chưa có tài khoản','Đăng ký tài khoản đầu tiên ở bên trái.');
   }catch(e){ log('Lỗi tải người dùng: '+e.message,'err'); }
+}
+
+/* ---------------- TRANG THAI LUU TRU ---------------- */
+// [FIX] Cho nguoi dung BIET du lieu co song sot qua restart hay khong.
+//   Backend tra storage.persistent trong /api/health/deep.
+async function loadStorage(){
+  try{
+    const r=await fetch(base+'/api/health/deep');
+    if(r.status===429){ return; }
+    const d=await r.json();
+    const st=d.storage||{};
+    const box=$('storageBox');
+    if(!box) return;
+    const ok=st.persistent!==false;
+    const cnt=d.data||{};
+    box.className='note storage-note'+(ok?' storage-note--ok':' storage-note--warn');
+    box.innerHTML = ok
+      ? `<b class="storage-ok">✔ Dữ liệu được lưu BỀN VỮNG</b><br>
+         <span>Dữ liệu nằm trên Render Disk → <b>sống sót qua restart / deploy</b>.<br>
+         Hóa đơn: <b>${cnt.receipts||0}</b> · Đặt chỗ: <b>${cnt.bookings||0}</b> · Tài khoản: <b>${cnt.users||0}</b><br>
+         <span class="dim">File: <code>${esc(st.file||'')}</code></span></span>`
+      : `<b class="storage-warn">⚠ Dữ liệu CHƯA bền vững — sẽ MẤT khi restart/deploy</b><br>
+         <span>${esc(st.hint||'Dữ liệu đang lưu trong thư mục source của Render.')}<br>
+         <b>Cách khắc phục:</b> Render Dashboard → service <i>smart-parking-ltdd2</i> → <i>Disks</i> → New Disk:
+         mount path <code>/opt/render/parking-data</code>, size 1 GB.<br>
+         Trong <code>render.yaml</code> đặt <code>DATA_FILE=/opt/render/parking-data/parking.json</code> rồi deploy lại.</span>`;
+  }catch(e){ /* im lang: khong chan doi trang thai */ }
 }
 
 /* ---------------- HANH DONG ---------------- */

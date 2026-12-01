@@ -73,24 +73,26 @@ services:
         value: smart-parking-ltdd2-jwt-secret-2026
       - key: ADMIN_PASS
         value: admin123
-      # [FIX] Luu du lieu BEN VUNG tren Render.
-      #  Truoc day: /tmp/parking.json -> Render free tier XOA /tmp moi khi
-      #  container restart => toan bo lich su (hoa don, dat cho, tai khoan)
-      #  bien mat. Bay ghi vao thu muc co ghi (da mount) cua Render.
-      #  Backend cung tu tao file .bak de khoi phuc neu file chinh bi hong.
+      # [FIX - LUONG DU LIEU BI MAT KHI RESTART]
+      #  Render free: moi lan deploy = container MOI -> filesystem bi xoa.
+      #  Duong dan cu `/opt/render/project/src/...` nam TRONG source duoc
+      #  clone lai => parking.json + .bak BI XOA (da xac minh: /api/health/deep
+      #  bao users:0 dung da dang ky tai khoan truoc do).
       #
-      #  [LUU Y QUAN TRONG - da xac minh 30/11/2026]
-      #  Duong dan /opt/render/project/src/... nam TRONG source duoc clone
-      #  lai moi lan deploy => FILE Van BI XOA (nhung deploy truoc do trung
-      #  /api/health/deep bao users:0 du da dang ky tai khoan).
-      #  Cach DUNG: gan Render Disk (Dashboard -> Disk -> New Disk) voi
-      #  mount path /opt/render/parking-data roi mo comment 2 dong duoi day.
-      #  Khi do du lieu (parking.json + .bak) song duoc qua moi restart.
+      #  => DUNG RENDER DISK. Cach gac (Dashboard Render -> service ->
+      #     "Disks" -> New Disk):
+      #       Name        : parking-data
+      #       Mount Path : /opt/render/parking-data
+      #       Size       : 1 GB
+      #     Render se tu gan disk vao container moi, duong dan BEN TRONG
+      #     disk => du lieu song QUA moi lan deploy / restart.
+      #
+      #  Neu CHUA gan disk, backend van chay (khong crash) nhung se CANH BAO
+      #  ro rang tren dashboard + /api/health/deep de khong ai tuong la du
+      #  lieu da mat. (Xem backend/server.js -> warnNoPersistentDisk())
       - key: DATA_FILE
-        value: /opt/render/project/src/data/parking.json
-      # - key: DATA_FILE
-      #   value: /opt/render/parking-data/parking.json
-      # disk:
-      #   name: parking-data
-      #   mountPath: /opt/render/parking-data
-      #   sizeGB: 1
+        value: /opt/render/parking-data/parking.json
+      disk:
+        name: parking-data
+        mountPath: /opt/render/parking-data
+        sizeGB: 1
