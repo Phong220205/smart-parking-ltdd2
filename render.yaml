@@ -89,7 +89,12 @@ services:
       #
       #  Neu CHUA gan disk, backend van chay (khong crash) nhung se CANH BAO
       #  ro rang tren dashboard + /api/health/deep de khong ai tuong la du
-      #  lieu da mat. (Xem backend/server.js -> warnNoPersistentDisk())
+      #  lieu da mat.
+      #
+      #  [LUU Y] Backend da tu dong QUET thu muc disk da gan
+      #  (backend/server.js -> findMountedDiskDir) va tu chuyen sang dung
+      #  no, nen bien DATA_FILE duoi day chi la "gia tri du phong".
+      #  => Thuc te chi CAN tao Render Disk + Deploy lai, khong can sua env var.
       - key: DATA_FILE
         value: /opt/render/parking-data/parking.json
       disk:

@@ -47,7 +47,117 @@ const MQTT_HOST_FOR_INFO = (() => {
 const MQTT_USER = process.env.MQTT_USER === undefined ? "esp32" : process.env.MQTT_USER;
 const MQTT_PASS = process.env.MQTT_PASS === undefined ? "esp32123" : process.env.MQTT_PASS;
 const PORT      = process.env.PORT      || 3000;
-const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, "..", "data", "parking.json");
+// ---------------------------------------------------------------------------
+//  [FIX] CHON DUONG DAN LUU DU LIEU
+//
+//  VAN DE: Render free tier - moi lan deploy/restart tao container MOI, het
+//  filesystem. Neu DATA_FILE tro vao thu muc SOURCE
+//  (/opt/render/project/src/...) thi file bi xoa khi source duoc clone lai.
+//
+//  GIAI PHAP: Render Persistent Disk. Khi disk da duoc gan, thu muc mount
+//  (mac dinh /opt/render/parking-data) se TON TAI trong container moi.
+//
+//  => Backend TU PHAT HIEN thu muc disk da gan (khong can lam dung env var
+//     tren Dashboard), va UUT TIEN no hon DATA_FILE. Nhu vay chi can
+//     "Disks -> New Disk" + "Deploy lai" la du - khong can sua env var.
+//
+//  Thu tu uu tien:
+//    1. RENDER_DISK_DIR (neu nguoi dung muon chi dinh danh sach thu muc)
+//    2. Thu muc disk da gan tren Render (quet tu /opt/render, /mnt, /data)
+//    3. DATA_FILE tu env var
+//    4. Thu muc mac dinh trong source (fallback - KHONG ben vung)
+// ---------------------------------------------------------------------------
+const DEFAULT_DISK_DIRS = ["/opt/render/parking-data", "/mnt/data", "/data"];
+
+function isInsideSource(p) {
+  try {
+    const norm = p.replace(/\\/g, "/");
+    return /\/opt\/render\/project\/src\//.test(norm) || /\/opt\/render\/project\/src$/.test(norm);
+  } catch { return false; }
+}
+
+// Tim thu muc da duoc gan Render Disk (mount point co the ghi duoc)
+// [FIX] dung CONG NOI chuoi (khong path.join) cho duong dan POSIX:
+//   path.join tren Windows tao dau "\" -> "/opt/render/x" thanh "\opt\render\x"
+//   (sai). Render chay Linux nen dung "/" luon cho kiem tra duong dan.
+function findMountedDiskDir() {
+  const candidates = [];
+  const fromEnv = process.env.RENDER_DISK_DIR;
+  if (fromEnv) candidates.push(fromEnv);
+  // Quet cac thu muc co the chua Render Disk
+  for (const root of ["/opt/render", "/mnt", "/data"]) {
+    let entries = [];
+    try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      if (!e.isDirectory()) continue;
+      const full = root.replace(/\/+$/, "") + "/" + e.name;
+      if (isInsideSource(full)) continue;         // bo qua thu muc source
+      if (full.includes("project")) continue;      // bo qua /opt/render/project
+      candidates.push(full);
+    }
+  }
+  // Uu tien ten thu muc giong "parking-data"
+  candidates.sort((a, b) => {
+    const pa = /parking/i.test(a) ? 0 : 1;
+    const pb = /parking/i.test(b) ? 0 : 1;
+    return pa - pb;
+  });
+  for (const c of candidates) {
+    // Thu ghi vao thu muc -> chung to su dung duoc o day.
+    // Thu muc co the CHUA ton tai (Render tao mount point khi gan disk) ->
+    // thu tao truoc roi moi probe ghi.
+    try {
+      if (!fs.existsSync(c)) fs.mkdirSync(c, { recursive: true });
+    } catch { /* khong tao duoc -> thu muc sau */ }
+    try {
+      const probe = c.replace(/\/+$/, "") + "/.probe-" + process.pid;
+      fs.writeFileSync(probe, "1");
+      fs.unlinkSync(probe);
+      return c;
+    } catch { /* khong ghi duoc -> thu muc sau */ }
+  }
+  return null;
+}
+
+function resolveDataFile() {
+  const envFile = process.env.DATA_FILE || path.join(__dirname, "..", "data", "parking.json");
+  const onRender = !!process.env.RENDER || fs.existsSync("/opt/render");
+
+  // 1) DATA_FILE tu env var - NEU no tro vao thu muc DA GAC DISK (ben ngoai
+  //    source) thi dung ngay, khong can quet.
+  if (onRender && envFile && !isInsideSource(envFile)) {
+    const dir = path.dirname(envFile);
+    try {
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const probe = dir.replace(/[\\/]+$/, "") + "/.probe-" + process.pid;
+      fs.writeFileSync(probe, "1");
+      fs.unlinkSync(probe);
+      return { file: envFile, onRender, diskDir: dir, source: "render-disk" };
+    } catch { /* thu muc khong ghi duoc -> quet tiep */ }
+  }
+
+  // 2) Thu muc disk da gan (Render tu gan mount path) - tu dong phat hien
+  if (onRender) {
+    const diskDir = findMountedDiskDir();
+    if (diskDir) {
+      return {
+        file: diskDir.replace(/[\\/]+$/, "") + "/parking.json",
+        onRender, diskDir, source: "render-disk",
+      };
+    }
+  }
+
+  // 3) DATA_FILE tu env var (co the tro vao source -> se mat khi deploy)
+  return {
+    file: envFile,
+    onRender,
+    diskDir: path.dirname(envFile),
+    source: isInsideSource(envFile) ? "render-source" : "env",
+  };
+}
+
+const RESOLVED = resolveDataFile();
+const DATA_FILE = RESOLVED.file;
 const SECRET    = process.env.JWT_SECRET || "smart-parking-ltdd2-secret";
 const ADMIN_PW  = process.env.ADMIN_PASS || "admin123";
 
@@ -203,8 +313,7 @@ function detectPersistentStorage() {
   // Thu do xem file co nam trong thu muc source (bi xoa khi deploy) hay khong
   let risky = false;
   try {
-    const norm = file.replace(/\\/g, "/");
-    if (/\/opt\/render\/project\/src\//.test(norm)) risky = true;
+    if (isInsideSource(file)) risky = true;
     // Thu kiem tra: ghi thu file roi xoa - neu khong ghi duoc => khong co quyen
     const probe = file + ".probe";
     fs.writeFileSync(probe, "1");
@@ -216,9 +325,14 @@ function detectPersistentStorage() {
     persistent: !risky,
     onRender,
     file,
+    // "render-disk" | "render-source" | "env"
+    source: RESOLVED.source,
+    diskDir: RESOLVED.diskDir,
     hint: risky
       ? "Dữ liệu đang lưu trong thư mục source của Render -> MẤT khi deploy/restart. " +
-        "Hãy gắn Render Disk (mountPath /opt/render/parking-data) và đặt DATA_FILE=/opt/render/parking-data/parking.json."
+        "Hãy gắn Render Disk (Render Dashboard → service smart-parking-ltdd2 → Disks → New Disk: " +
+        "mount path /opt/render/parking-data, size 1 GB) rồi Deploy lại. " +
+        "Backend sẽ tự dùng thư mục disk đó, không cần sửa biến môi trường."
       : "Dữ liệu được lưu trên Render Disk -> sống sót qua restart/deploy.",
   };
 }
@@ -230,7 +344,9 @@ if (STORAGE.onRender && !STORAGE.persistent) {
   console.warn("! File: " + STORAGE.file);
   console.warn("!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!==!");
 } else if (STORAGE.onRender) {
-  console.log("[DB] Luu tren Render Disk -> du lieu song qua restart:", STORAGE.file);
+  console.log("[DB] Luu tren Render Disk (" + STORAGE.source + ") -> du lieu song qua restart:", STORAGE.file);
+} else {
+  console.log("[DB] File du lieu:", STORAGE.file, "(" + STORAGE.source + ")");
 }
 
 // ============================ TIEN ICH ======================================
@@ -861,6 +977,8 @@ app.get("/api/health/deep", (req, res) => {
     storage: {
       persistent: STORAGE.persistent,
       onRender: STORAGE.onRender,
+      source: STORAGE.source,
+      diskDir: STORAGE.diskDir,
       hint: STORAGE.hint,
     },
     counters: db.counters,

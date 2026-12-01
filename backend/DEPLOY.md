@@ -94,18 +94,19 @@ App noi vao `wss://<server>/mqtt`, bridge noi xuong broker bang `mqtt://`.
 | 4 | Size: `1 GB` |
 | 5 | **Save**, roi **Deploy lại** (Render tu gan disk vao container moi) |
 
-**Sau khi deploy lai**, dat bien moi truong tren Dashboard:
-`DATA_FILE` = `/opt/render/parking-data/parking.json`
-
-> 💡 `render.yaml` trong repo **da co san** phan `disk:` + `DATA_FILE` dung
-> -> neu GV/ban tao service moi tu Blueprint thi **khong can lam Buoc 2b**.
-> Service hien tai da tao roi → **lam Buoc 2b**.
+> ✅ **KHONG CAN sua bien moi truong `DATA_FILE`.**
+> Backend da tu dong quet thu muc disk da gan (`backend/server.js` →
+> `findMountedDiskDir()`) va chuyen sang dung no ngay khi container khoi dong.
+> → Chi can **tao Render Disk + Deploy lai** la du.
+>
+> Neu ban VAN muon dat `DATA_FILE` = `/opt/render/parking-data/parking.json`
+> (khong bat buoc) thi backend cung uu tien gia tri nay.
 
 **Kiem tra da gan dung chua:**
 ```powershell
 curl https://smart-parking-ltdd2.onrender.com/api/health/deep
-# "storage":{"persistent":true,...}  -> OK, du lieu ben vung
-# "storage":{"persistent":false,...} -> CHUA gan, du lieu se mat
+# "storage":{"persistent":true,"source":"render-disk",...}  -> OK, du lieu ben vung
+# "storage":{"persistent":false,"source":"render-source",...} -> CHUA gan, du lieu se mat
 ```
 
 ### Buoc 3 — Lay link

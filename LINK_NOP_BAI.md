@@ -3,20 +3,23 @@
 ## ⚠️ VIỆC PHẢI LÀM ĐỂ DỮ LIỆU KHÔNG BỊ MẤT (Render free)
 
 > Render free tier: **mỗi lần deploy/restart = container MỚI → filesystem bị xóa sạch.**
-> `render.yaml` đã sẵn sàng cấu hình `DATA_FILE=/opt/render/parking-data/parking.json` +
-> khai báo `disk: parking-data`. **Còn 1 thao tác tay trên Render Dashboard:**
+> `render.yaml` đã sẵn sàng khai báo Render Disk (`parking-data`) + `DATA_FILE`.
+> **Còn 1 thao tác tay trên Render Dashboard:**
 >
 > **Render Dashboard → service `smart-parking-ltdd2` → Disks → New Disk**
 > · Name: `parking-data`
 > · Mount Path: `/opt/render/parking-data`
 > · Size: `1 GB`
+> → **Save** → **Deploy lại**
 >
-> Xong → **Deploy lại** (Render đọc `render.yaml` khi deploy). Từ đó dữ liệu
-> (hóa đơn, đặt chỗ, tài khoản) **sống sót qua mọi lần restart/deploy**.
+> ✅ **Không cần sửa biến môi trường `DATA_FILE`** — backend tự quét thư mục disk
+> đã gắn và tự chuyển sang dùng nó (`backend/server.js` → `findMountedDiskDir()`).
+>
+> Từ đó dữ liệu (hóa đơn, đặt chỗ, tài khoản) **sống sót qua mọi lần restart/deploy**.
 >
 > Kiểm tra tình trạng bất kỳ lúc nào: mở tab **⚙️ Cấu hình** trên dashboard →
 > thẻ **"Trạng thái lưu trữ dữ liệu"** (xanh = bền vững, vàng = sẽ mất),
-> hoặc gọi `GET /api/health/deep` → trường `storage.persistent`.
+> hoặc gọi `GET /api/health/deep` → trường `storage.persistent` + `storage.source`.
 
 ---
 
