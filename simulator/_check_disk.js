@@ -21,6 +21,7 @@ function extract(name) {
 
 const CODE = [
   extract('isInsideSource'),
+  extract('isEphemeralRenderDir'),
   extract('findMountedDiskDir'),
   extract('resolveDataFile'),
 ].join('\n');
@@ -130,6 +131,29 @@ console.log('\n=== 6. Tho muc ghi duoc (khong phai disk) bi bo qua neu co disk t
     '/opt/render/project/src/data/parking.json'
   );
   ck('van chuyen sang thu muc ghi duoc', r.source === 'render-disk', r.source);
+}
+
+console.log('\n=== 6. Tho muc HE THONG cua Render (.cache) phai bi BO QUA ===');
+{
+  // /opt/render/.cache la cache build -> BI XOA moi lan deploy
+  const r = makeRender(
+    ['/opt/render/project/src', '/opt/render/.cache'],
+    '/opt/render/project/src/data/parking.json'
+  );
+  ck('KHONG dung .cache (khong ben vung)',
+    r.file !== '/opt/render/.cache/parking.json', r.file);
+  ck('khong gan disk -> van dung env', r.source === 'render-source', r.source);
+}
+
+console.log('\n=== 7. .cache + parking-data => chon parking-data ===');
+{
+  const r = makeRender(
+    ['/opt/render/project/src', '/opt/render/.cache', '/opt/render/parking-data'],
+    '/opt/render/project/src/data/parking.json'
+  );
+  ck('chon parking-data chu khong phai .cache',
+    r.file === '/opt/render/parking-data/parking.json', r.file);
+  ck('source = "render-disk"', r.source === 'render-disk', r.source);
 }
 
 const fail = checks.filter((c) => !c.ok);

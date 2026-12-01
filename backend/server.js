@@ -80,6 +80,23 @@ function isInsideSource(p) {
 // [FIX] dung CONG NOI chuoi (khong path.join) cho duong dan POSIX:
 //   path.join tren Windows tao dau "\" -> "/opt/render/x" thanh "\opt\render\x"
 //   (sai). Render chay Linux nen dung "/" luon cho kiem tra duong dan.
+//
+// [FIX QUAN TRONG] BO QUA thu muc HE THONG cua Render - chung KHONG ben vung:
+//   /opt/render/.cache      -> cache build, bi xoa moi lan deploy
+//   /opt/render/.netlify etc, /tmp, /var, /home -> thu muc tam cua container
+//   => chi chap nhan thu muc DUOC GAN Render Disk (Persistent Disk).
+//   Cach nhan biet: Render tao mount point rieng cho disk, thuong ten do nguoi
+//   dat (vd "parking-data") va khong phai thu muc an (bat dau bang ".").
+function isEphemeralRenderDir(p) {
+  const norm = String(p).replace(/\\/g, "/");
+  const base = norm.split("/").filter(Boolean).pop() || "";
+  // Thư mục ẩn (bắt đầu bằng ".") -> thư mục hệ thống của Render
+  if (base.startsWith(".")) return true;
+  // Các thư mục tạm/động của container
+  if (/(^|\/)(tmp|var|run|proc|dev|sys|etc|home|root|usr)(\/|$)/.test(norm)) return true;
+  return false;
+}
+
 function findMountedDiskDir() {
   const candidates = [];
   const fromEnv = process.env.RENDER_DISK_DIR;
@@ -93,6 +110,7 @@ function findMountedDiskDir() {
       const full = root.replace(/\/+$/, "") + "/" + e.name;
       if (isInsideSource(full)) continue;         // bo qua thu muc source
       if (full.includes("project")) continue;      // bo qua /opt/render/project
+      if (isEphemeralRenderDir(full)) continue;    // bo qua .cache / tmp / var ...
       candidates.push(full);
     }
   }
