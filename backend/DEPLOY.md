@@ -20,8 +20,9 @@ vào server đó bằng **một URL duy nhất**.
    ──wss://…/mqtt──────>│  • REST API  /api/*              │
                         │  • SSE       /api/stream         │
    Dashboard (web)      │  • MQTT-WS BRIDGE  /mqtt  <──────┼── 1 ket noi MQTT
-   ──https://…/api/…───>│  • JSON store /tmp/parking.json  │   duy nhat xuong
-                        └──────────────────────────────────┘   broker
+   ──https://…/api/…───>│  • JSON store /opt/render/       │   duy nhat xuong
+                        │    parking-data/parking.json     │   broker
+                        └──────────────────────────────────┘
 ```
 
 **Van de duoc giai quyet:** App React Native **chi** noi duoc MQTT qua
@@ -64,10 +65,48 @@ App noi vao `wss://<server>/mqtt`, bridge noi xuong broker bang `mqtt://`.
 | `MQTT_WS_PATH` | `/mqtt` | duong dan WebSocket bridge |
 | `JWT_SECRET` | *Generate Value* | Render tu sinh chuoi ngau nhien |
 | `ADMIN_PASS` | *Generate Value* | |
-| `DATA_FILE` | `/tmp/parking.json` | Render free khong giu file lau dai |
+| `DATA_FILE` | `/opt/render/parking-data/parking.json` | **phai nam trong Render Disk** (xem Buoc 2b) |
 
 > **Hoac dung Blueprint**: file `render.yaml` o thu muc goc da chua san toan bo
 > cau hinh tren → Render doc tu dong khi tao Blueprint.
+>
+> ⚠️ **Render KHONG tu cap nhat service da ton tai khi `render.yaml` thay doi.**
+> File `render.yaml` chi duoc doc luc TAO service tu Blueprint. Service hien tai
+> da tao roi → moi thay doi trong `render.yaml` **khong co hieu luc** tren cloud.
+> => Can lam theo Buoc 2b (Dashboard) cho service dang chay.
+
+### Buoc 2b — Giu du lieu qua restart (Render Disk) — **QUAN TRONG**
+
+> 🔴 **Ly do du lieu bi mat:** Render free tier — moi lan deploy/restart tao
+> container MOI, filesystem bi xoa sach. File trong thu muc source
+> (`/opt/render/project/src/...`) cung bi xoa vì source duoc clone lai.
+> => `parking.json` + `.bak` bien mat, lich su (hoa don, dat cho, tai khoan) = 0.
+>
+> ✅ **Cach khac phuc:** gan **Render Persistent Disk**.
+
+**Trong Render Dashboard → service `smart-parking-ltdd2`:**
+
+| Buoc | Thao tac |
+|---|---|
+| 1 | Tab **Disks** → **New Disk** |
+| 2 | Name: `parking-data` |
+| 3 | Mount Path: `/opt/render/parking-data` |
+| 4 | Size: `1 GB` |
+| 5 | **Save**, roi **Deploy lại** (Render tu gan disk vao container moi) |
+
+**Sau khi deploy lai**, dat bien moi truong tren Dashboard:
+`DATA_FILE` = `/opt/render/parking-data/parking.json`
+
+> 💡 `render.yaml` trong repo **da co san** phan `disk:` + `DATA_FILE` dung
+> -> neu GV/ban tao service moi tu Blueprint thi **khong can lam Buoc 2b**.
+> Service hien tai da tao roi → **lam Buoc 2b**.
+
+**Kiem tra da gan dung chua:**
+```powershell
+curl https://smart-parking-ltdd2.onrender.com/api/health/deep
+# "storage":{"persistent":true,...}  -> OK, du lieu ben vung
+# "storage":{"persistent":false,...} -> CHUA gan, du lieu se mat
+```
 
 ### Buoc 3 — Lay link
 Sau khi deploy thanh cong (2–4 phut):
