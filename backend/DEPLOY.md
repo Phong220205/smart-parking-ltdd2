@@ -129,10 +129,52 @@ curl https://smart-parking-ltdd2.onrender.com/api/bridge
 # 3. Dashboard web
 # mo https://smart-parking-ltdd2.onrender.com  -> giao dien 5 tab
 ```
-
 > ⚠️ **Render free ngu sau ~15 phut khong co request** → lan truy cap dau tien
 > co the mat **30–60 giay** de khoi dong lai. App da co tu reconnect 2 giay
 > nen se tu ket noi lai sau khi server thuc day.
+
+---
+
+## 1b. Du lieu mau (dashboard co so lieu ngay khi deploy)
+
+`data/` duoc `.gitignore` (dung — khong commit du lieu runtime), nen container
+Render moi se co **database rong** → bieu do trong, GV cham diem khong co gi.
+
+Backend da giai quyet bang **auto-seed**:
+
+| Item | Gia tri |
+|---|---|
+| File mau | `backend/seed-data.json` (duoc commit vao repo) |
+| Tu dong | Backend tu nap file mau **lan dau** khi DB rong (< 50 hoa don) |
+| Noi dung | 14 ngay · 808 hoa don · 2464 lan dat cho · 1616 log RFID · 24 tai khoan |
+| Doanh thu | ~7.047.000 VND / 14 ngay (~500.000 VND/ngay) |
+| Tat | Dat env `AUTO_SEED=0` |
+
+Kiem tra tren cloud:
+```powershell
+curl https://smart-parking-ltdd2.onrender.com/api/stats
+# "days":[...7 ngay...], "byHour7":[24 gia tri], "topUsers":[...]
+```
+
+### Nap lai du lieu thu cong (khi da co du lieu cu va muon lam moi)
+
+```powershell
+# 1. Tao du lieu moi (14 ngay) + nap thang len cloud
+python simulator/seed_data.py --days 14 --reset --upload https://smart-parking-ltdd2.onrender.com
+
+# 2. Hoac tao file roi upload bang curl
+python simulator/seed_data.py --days 14 --reset --out data/seed.json
+curl -X POST https://smart-parking-ltdd2.onrender.com/api/admin/seed -F "file=@data/seed.json"
+```
+
+> Endpoint `/api/admin/seed` ghi **that** xuong dia ngay (`writeDbNow()`), nen du
+> lieu ton tai sau restart. Dat env `ADMIN_SEED_KEY` de khoa endpoint nay.
+
+### Tai khoan trong du lieu mau
+
+| Tai khoan | Mat khau |
+|---|---|
+| `SV01` … `SV24` | `sv01@123` … `sv24@123` (chu thuong) |
 
 ---
 

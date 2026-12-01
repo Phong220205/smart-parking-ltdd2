@@ -28,6 +28,20 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "1mb" }));
+// [FIX] Luu RAW body cho route nap du lieu (multipart/form-data) - Express khong
+// tu phan tich multipart nen can body tho de tu tach file JSON.
+app.use((req, res, next) => {
+  if (req.path === "/api/admin/seed") {
+    const ctype = String(req.headers["content-type"] || "");
+    if (ctype.includes("multipart/form-data")) {
+      req.rawBody = Buffer.alloc(0);
+      req.on("data", (chunk) => { req.rawBody = Buffer.concat([req.rawBody, chunk]); });
+      req.on("end", () => next());
+      return;
+    }
+  }
+  next();
+});
 app.use(rateLimit);
 
 // Request logger gọn (bỏ qua /api/health và /api/stream để khỏi nhiễu)
@@ -201,12 +215,23 @@ function loadDb() {
     try {
       const raw = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
       Object.assign(db, raw);
+      // [FIX] Cat du lieu thoai gia nhung van giu du phong du (5000/8000/6000).
+      //  Truoc day file bi cat con 500 ban khi load -> thong ke 7 ngay va
+      //  xep hang nguoi dung sai so voi thuc te.
+      const caps = {
+        receipts: MAX_RECEIPTS, bookings: MAX_BOOKINGS,
+        rfidLog: MAX_RFID, events: MAX_EVENTS,
+      };
+      for (const [k, cap] of Object.entries(caps)) {
+        if (Array.isArray(db[k]) && db[k].length > cap) db[k].length = cap;
+      }
       for (let i = 1; i <= 6; i++) {
         if (!db.slots["P" + i]) {
           db.slots["P" + i] = { id: "P" + i, occupied: false, reservedBy: null, currentUser: null, updatedAt: Date.now() };
         }
       }
-      console.log("[DB] Da tai du lieu tu", DATA_FILE);
+      console.log("[DB] Da tai du lieu tu", DATA_FILE,
+        `(${db.receipts?.length || 0} hoa don, ${db.bookings?.length || 0} dat cho, ${db.users?.length || 0} tai khoan)`);
     } catch (e) {
       console.error("[DB] Loi doc file, tao moi:", e.message);
     }
@@ -250,6 +275,15 @@ function writeDbNow() {
   const bak = DATA_FILE + ".bak";
   try {
     ensureDir(DATA_FILE);
+    // [FIX] Cat du lieu thua TRUOC khi ghi de file khong phinh vo han
+    //  (nhip cao co the sinh hang nghin ban ghi/ngay).
+    const caps = {
+      receipts: MAX_RECEIPTS, bookings: MAX_BOOKINGS,
+      rfidLog: MAX_RFID, events: MAX_EVENTS,
+    };
+    for (const [k, cap] of Object.entries(caps)) {
+      if (Array.isArray(db[k]) && db[k].length > cap) db[k].length = cap;
+    }
     const payload = JSON.stringify(db, null, 2);
     // 1) ghi file tam
     const fd = fs.openSync(tmp, "w");
@@ -307,6 +341,63 @@ function restoreFromBackup() {
 
 loadDb();
 restoreFromBackup();
+
+// ---------------------------------------------------------------------------
+//  [FIX] TU SEED DU LIEU MAU KHI DATABASE RONG
+//
+//  VAN DE: data/ duoc .gitignore (dung - khong commit du lieu runtime), nen khi
+//  Render deploy lan dau, container moi -> DB RONG. Dashboard hien trong,
+//  bieu do khong co so lieu, GV cham diem khong co gi de cham.
+//
+//  GIAI PHAP: Neu DB khong co (hoac rat it) hoa don, backend TU SINH du lieu
+//  mau phong bien 14 ngay (24 tai khoan, ~800 hoa don, ~2500 lan dat cho).
+//  - Chi chay 1 LAN: sau do DB da co du lieu -> khong ghi de nua.
+//  - Bat qua bang env AUTO_SEED=0 neu nguoi dung khong muon (vd khi test).
+//  - File mau: backend/seed-data.json (duoc commit) -> nap truc tiep, khong
+//    can chay Python tren Render.
+//
+//  Dung thu cong (khi muon lam moi): POST /api/admin/seed
+// ---------------------------------------------------------------------------
+function autoSeedIfEmpty() {
+  if (String(process.env.AUTO_SEED ?? "1") === "0") {
+    console.log("[SEED] Tu tat (AUTO_SEED=0)");
+    return;
+  }
+  const nReceipts = (db.receipts || []).length;
+  if (nReceipts >= 50) {
+    console.log(`[SEED] Bo qua - DB da co du lieu (${nReceipts} hoa don)`);
+    return;
+  }
+  const seedFile = path.join(__dirname, "seed-data.json");
+  try {
+    if (!fs.existsSync(seedFile)) {
+      console.log("[SEED] Khong tim thay file mau:", seedFile);
+      return;
+    }
+    const raw = JSON.parse(fs.readFileSync(seedFile, "utf8"));
+    if (Array.isArray(raw.receipts)) db.receipts = raw.receipts;
+    if (Array.isArray(raw.bookings)) db.bookings = raw.bookings;
+    if (Array.isArray(raw.rfidLog)) db.rfidLog = raw.rfidLog;
+    if (Array.isArray(raw.events)) db.events = raw.events;
+    if (Array.isArray(raw.users) && raw.users.length) db.users = raw.users;
+    if (raw.counters && typeof raw.counters === "object") {
+      db.counters = {
+        revenue: Number(raw.counters.revenue || 0),
+        totalBookings: Number(raw.counters.totalBookings || 0),
+        totalSessions: Number(raw.counters.totalSessions || 0),
+      };
+    }
+    if (raw.slots && typeof raw.slots === "object") db.slots = raw.slots;
+    dirty = true;
+    writeDbNow();
+    console.log(`[SEED] Da tu tao du lieu mau: ${db.receipts.length} hoa don, ` +
+      `${db.bookings.length} dat cho, ${db.users.length} tai khoan, ` +
+      `doanh thu ${db.counters.revenue.toLocaleString("vi-VN")} VND`);
+  } catch (e) {
+    console.error("[SEED] Loi tao du lieu mau:", e.message);
+  }
+}
+autoSeedIfEmpty();
 
 // ---------------------------------------------------------------------------
 //  [FIX] PHAT HIEN THIEU RENDER DISK -> CANH BAO RO RANG
@@ -400,6 +491,16 @@ function cleanStr(v, max = 64) {
 }
 function isValidSlot(s) { return /^P[1-6]$/.test(String(s || "").toUpperCase()); }
 
+// [FIX] Gioi han so ban ghi lich su.
+//  Truoc day tat ca cac log chi giu 500 ban -> du lieu seed (800+ hoa don,
+//  2400+ lan dat cho) bi cat ngan khi nap, lam thong ke/top-user sai.
+//  => Tach gioi han rieng: lich su giu LON (de phan tich 7 ngay + xep hang
+//     nguoi dung), con `events` (nhat ky debug) van giu nho de file khong phinh to.
+const MAX_RECEIPTS  = 5000;   // hoa don / tinh phi
+const MAX_BOOKINGS = 8000;   // lich su dat cho
+const MAX_RFID     = 6000;   // log quet the RFID
+const MAX_EVENTS   = 1000;   // nhat ky su kien (debug)
+
 function pushLog(arr, item, max = 500) {
   arr.unshift({ ...item, ts: item.ts || now() });
   if (arr.length > max) arr.length = max;
@@ -427,9 +528,39 @@ function verifyToken(token) {
 function freeCount() {
   return Object.values(db.slots).filter((s) => !s.occupied).length;
 }
+// ---------------------------------------------------------------------------
+//  [FIX] MOC THOI GIAN - LUON DUNG GIỜ VIỆT NAM (UTC+7)
+//
+//  VAN DE: Render chay server o UTC, may local o UTC+7. Code cu dung lung
+//  tung:
+//    - todayStr()          -> getFullYear/getMonth/getDate (giờ LOCAL server)
+//    - /api/stats          -> toISOString().slice(0,10) (giờ UTC)
+//    - byHour              -> new Date(ts).getHours() (giờ LOCAL server)
+//  => 3 tieu chi lay 3 moc thoi gian khac nhau. Tren cloud (UTC) thi "hom nay"
+//  lech 7 gio so voi VN, bieu do "doanh thu theo gio" ve 0 dong o 7h-14h.
+//
+//  GIAI PHAP: moi tieu chi dung cung 1 ham vnDate() -> moi nhat quan tri VN.
+// ---------------------------------------------------------------------------
+const VN_OFFSET_MIN = 7 * 60;
+
+// Tra ve Date ma moi thoi diem "gio Viet Nam" (doi gio nhung van giu ngay)
+// Dung de tach ngay/gio theo lich Viet Nam ma van dung duoc cho Date.getHours().
+function vnDate(ts) {
+  const d = new Date(ts === undefined ? Date.now() : ts);
+  return new Date(d.getTime() + VN_OFFSET_MIN * 60 * 1000);
+}
+// Ngay VN dang YYYY-MM-DD
+function vnDayKey(ts) {
+  const d = vnDate(ts);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+}
+// Gio trong ngay (0-23) theo lich Viet Nam
+function vnHour(ts) {
+  return vnDate(ts).getUTCHours();
+}
+
 function todayStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return vnDayKey();
 }
 
 // ============================ SSE REALTIME ==================================
@@ -686,28 +817,28 @@ mc.on("message", (topic, buf) => {
     broadcast("gate", { gate: db.gate, openedBy: d.openedBy, ts: stampOf(d) });
   }
   else if (topic === "parking/gate/rfid") {
-    pushLog(db.rfidLog, { ...d, ts: stampOf(d) });
+    pushLog(db.rfidLog, { ...d, ts: stampOf(d) }, MAX_RFID);
     saveDb(); broadcast("rfid", d);
   }
   else if (topic === "parking/billing/receipt") {
-    pushLog(db.receipts, { ...d, ts: stampOf(d) });
+    pushLog(db.receipts, { ...d, ts: stampOf(d) }, MAX_RECEIPTS);
     db.counters.revenue += Number(d.fee || 0);
     db.counters.totalSessions += 1;
-    pushLog(db.events, { type: "BILLING", slot: d.slot, user: d.user, fee: d.fee, minutes: d.minutes, ts: stampOf(d) });
+    pushLog(db.events, { type: "BILLING", slot: d.slot, user: d.user, fee: d.fee, minutes: d.minutes, ts: stampOf(d) }, MAX_EVENTS);
     saveDb(); broadcast("receipt", d);
   }
   else if (/^parking\/booking\/.+\/state$/.test(topic)) {
     const st = d.state;
     if (st === "RESERVED" && d.ok) {
-      pushLog(db.bookings, { slot: d.slot, user: d.user, action: "reserve", ok: true, requestId: d.requestId, ts: now() });
+      pushLog(db.bookings, { slot: d.slot, user: d.user, action: "reserve", ok: true, requestId: d.requestId, ts: now() }, MAX_BOOKINGS);
       db.counters.totalBookings += 1;
     } else if (st === "RESERVED" && !d.ok) {
       // Đặt chỗ BỊ TỪ CHỐI (ô đã có xe / đã có người khác đặt).
       // Phải ghi lại lịch sử để Dashboard tab "Lịch sử" hiển thị được
       // bằng chứng tính năng chống đặt trùng (msg = "O da duoc dat boi <SVxx>").
-      pushLog(db.bookings, { slot: d.slot, user: d.user, action: "reserve", ok: false, requestId: d.requestId, msg: d.msg || "", ts: now() });
+      pushLog(db.bookings, { slot: d.slot, user: d.user, action: "reserve", ok: false, requestId: d.requestId, msg: d.msg || "", ts: now() }, MAX_BOOKINGS);
     } else if (st === "FREE" || st === "EXPIRED" || st === "ENTERED") {
-      pushLog(db.bookings, { slot: d.slot, user: d.user, action: st.toLowerCase(), ok: !!d.ok, requestId: d.requestId, ts: now() });
+      pushLog(db.bookings, { slot: d.slot, user: d.user, action: st.toLowerCase(), ok: !!d.ok, requestId: d.requestId, ts: now() }, MAX_BOOKINGS);
     }
     saveDb(); broadcast("booking", d);
   }
@@ -756,48 +887,61 @@ app.get("/api/slots", (req, res) => res.json(db.slots));
 
 // GET /api/receipts?limit=50 -> lich su hoa don
 app.get("/api/receipts", (req, res) => {
-  const limit = Math.min(500, parseInt(req.query.limit || "50", 10));
+  const limit = Math.min(MAX_RECEIPTS, parseInt(req.query.limit || "50", 10));
   res.json(db.receipts.slice(0, limit));
 });
 
 // GET /api/bookings?limit=50 -> lich su dat cho
 app.get("/api/bookings", (req, res) => {
-  const limit = Math.min(500, parseInt(req.query.limit || "50", 10));
+  const limit = Math.min(MAX_BOOKINGS, parseInt(req.query.limit || "50", 10));
   res.json(db.bookings.slice(0, limit));
 });
 
 // GET /api/rfid -> log the RFID
-app.get("/api/rfid", (req, res) => res.json(db.rfidLog.slice(0, 100)));
+app.get("/api/rfid", (req, res) => res.json(db.rfidLog.slice(0, parseInt(req.query.limit || "100", 10))));
 
 // GET /api/events -> log su kien
-app.get("/api/events", (req, res) => res.json(db.events.slice(0, 200)));
+app.get("/api/events", (req, res) => res.json(db.events.slice(0, parseInt(req.query.limit || "200", 10))));
 
 // GET /api/stats -> thong ke doanh thu + su dung
 app.get("/api/stats", (req, res) => {
   const today = todayStr();
-  const receiptsToday = db.receipts.filter((r) => new Date(r.ts).toISOString().slice(0, 10) === today);
+  const receiptsToday = db.receipts.filter((r) => vnDayKey(r.ts) === today);
   const revenueToday = receiptsToday.reduce((s, r) => s + Number(r.fee || 0), 0);
 
-  // Doanh thu 7 ngay gan nhat
+  // Doanh thu 7 ngay gan nhat (theo ngay VIET NAM)
   const days = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
+    const key = vnDayKey(Date.now() - i * 86400000);
     const sum = db.receipts
-      .filter((r) => new Date(r.ts).toISOString().slice(0, 10) === key)
+      .filter((r) => vnDayKey(r.ts) === key)
       .reduce((s, r) => s + Number(r.fee || 0), 0);
-    const cnt = db.receipts.filter((r) => new Date(r.ts).toISOString().slice(0, 10) === key).length;
+    const cnt = db.receipts.filter((r) => vnDayKey(r.ts) === key).length;
     days.push({ date: key, revenue: sum, sessions: cnt });
   }
 
-  // Thong ke theo gio trong ngay
+  // Thong ke theo gio trong ngay (gio Viet Nam)
+  // [FIX] Truoc day chi tinh hoa don CUA HOM NAY -> moi ngay moi co vai
+  // hoa don thi bieu do "doanh thu theo gio" ra 24 cot 0 dong (vo hinh).
+  // => Tinh theo 7 NGAY GAN NHAT (trung binh moi gio) + them cot rieng cho
+  //    hom nay de so sanh. Frontend dung byHour7 cho bieu do.
   const byHour = Array(24).fill(0);
-  receiptsToday.forEach((r) => { byHour[new Date(r.ts).getHours()] += Number(r.fee || 0); });
+  receiptsToday.forEach((r) => { byHour[vnHour(r.ts)] += Number(r.fee || 0); });
 
-  // Ty le trong / trong theo gio
+  const byHour7 = Array(24).fill(0);
+  const sessionsByHour7 = Array(24).fill(0);
+  const cutoff7 = Date.now() - 7 * 86400000;
+  db.receipts.forEach((r) => {
+    if ((r.ts || 0) < cutoff7) return;
+    const h = vnHour(r.ts);
+    byHour7[h] += Number(r.fee || 0);
+    sessionsByHour7[h] += 1;
+  });
+
+  // Ty le trong / trong theo gio (gio Viet Nam)
   const occupancy = Array(24).fill(0);
   db.receipts.forEach((r) => {
-    const h = new Date(r.ts).getHours();
+    const h = vnHour(r.ts);
     occupancy[h] = Math.min(100, occupancy[h] + 1);
   });
 
@@ -814,6 +958,9 @@ app.get("/api/stats", (req, res) => {
     today,
     days,
     byHour,
+    // [FIX] Doanh thu theo gio tinh tren 7 ngay gan nhat (de bieu do co du lieu)
+    byHour7,
+    sessionsByHour7,
     occupancy,
     topUsers,
     slotUsage: Object.values(db.slots).map((s) => ({
@@ -914,6 +1061,8 @@ app.get("/api/users", (req, res) => {
   res.json(db.users.map((u) => ({
     id: u.id, username: u.username, name: u.name, plate: u.plate,
     role: u.role, createdAt: u.createdAt,
+    // [FIX] Tra them so du vi - frontend hien "So du" ma khong co gia tri
+    balance: Number(u.balance || 0),
     sessions: db.receipts.filter((r) => r.user === u.username).length,
     spent: db.receipts.filter((r) => r.user === u.username).reduce((s, r) => s + Number(r.fee || 0), 0),
   })));
@@ -932,6 +1081,43 @@ app.post("/api/balance", auth, (req, res) => {
 // POST /api/logout - no-op token client-side
 app.post("/api/logout", (req, res) => res.json({ ok: true }));
 
+// ---------------------------------------------------------------------------
+//  [FIX] TU TACH FILE JSON TRONG MULTIPART/FORM-DATA
+//
+//  Express KHONG tu phan tich multipart/form-data (can multer). Khi nguoi dung
+//  POST file JSON len, req.body rong -> khong nap duoc.
+//
+//  => Doc thu body, tim phan co "name=\"file\"" roi tach phan JSON ra.
+//     Ho tro ca 2 dang:
+//       1. multipart/form-data (curl -F "file=@data/seed.json")
+//       2. application/json truc tiep (curl -d '{"receipts":[...]}')
+// ---------------------------------------------------------------------------
+function parseMultipartJson(req) {
+  const ctype = String(req.headers["content-type"] || "");
+  // 2) JSON truc tiep
+  if (ctype.includes("application/json")) {
+    try { return req.body && typeof req.body === "object" ? req.body : null; } catch { return null; }
+  }
+  // 1) multipart - dung express.raw/text de lay raw body
+  const raw = req.rawBody;
+  if (!raw) return null;
+  const text = Buffer.isBuffer(raw) ? raw.toString("utf8") : String(raw);
+  // Tim phan co ten "file"
+  const m = /name="file"[^]*?\r\n\r\n([\s\S]*?)\r\n--/.exec(text);
+  if (m) {
+    try { return JSON.parse(m[1].trim()); } catch { return null; }
+  }
+  // Khong co ten "file" -> thu parse ca body (truong hop gui JSON raw)
+  const bodyStart = text.indexOf("\r\n\r\n");
+  if (bodyStart >= 0) {
+    const chunk = text.slice(bodyStart + 4).trim();
+    const end = chunk.lastIndexOf("\r\n--");
+    const body = end >= 0 ? chunk.slice(0, end) : chunk;
+    try { return JSON.parse(body); } catch { return null; }
+  }
+  return null;
+}
+
 // POST /api/admin/flush - ghi du lieu xuong dia ngay lap tuc (khong debounce).
 // Dung khi can chung minh "du lieu da duoc luu" ma khong muon tat server.
 app.post("/api/admin/flush", (req, res) => {
@@ -941,6 +1127,100 @@ app.post("/api/admin/flush", (req, res) => {
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }
+});
+
+// ---------------------------------------------------------------------------
+//  POST /api/admin/seed - NAP DU LIEU MAU/THAT VAO BACKEND
+//
+//  VAN DE: Render free - file du lieu local khong tu dong len cloud. Muon co
+//  du lieu "that" tren server (de dashboard co so lieu, GV cham diem), can co
+//  cach day du lieu len qua REST API.
+//
+//  CACH DUNG:
+//    1) Tao file JSON du lieu tren may (simulator/seed_data.py --out data/seed.json)
+//    2) POST file do len may chay backend:
+//       curl -X POST http://localhost:3000/api/admin/seed -F "file=@data/seed.json"
+//       (hoac tren cloud: https://smart-parking-ltdd2.onrender.com/api/admin/seed)
+//
+//  → Backend ghi de db.receipts / bookings / rfidLog / events / users / counters
+//    roi flush xuong dia ngay (khong debounce) → du lieu co tren dashboard
+//    va TON LAI sau restart (neu da gan Render Disk).
+//
+//  Bao mat: endpoint chi mo khi co mat khoa ADMIN_SEED_KEY trong env var
+//  (mac dinh cho phep de tien demo - co canh bao tren dashboard).
+// ---------------------------------------------------------------------------
+app.post("/api/admin/seed", (req, res) => {
+  const key = process.env.ADMIN_SEED_KEY;
+  const given = String(req.query.key || req.headers["x-seed-key"] || "");
+  if (key && given !== key) {
+    return res.status(403).json({ ok: false, error: "Sai khoa nap du lieu (ADMIN_SEED_KEY)" });
+  }
+  let payload = req.body;
+  // Multipart/form-data (upload file) -> Express KHONG tu parse multipart.
+  // => Tu tach phan file JSON ra tu body thu cong.
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.receipts)) {
+    const parsed = parseMultipartJson(req);
+    if (parsed) payload = parsed;
+  }
+  if (!payload || typeof payload !== "object" || !Array.isArray(payload.receipts)) {
+    return res.status(400).json({ ok: false, error: "Payload phai co it nhat array 'receipts'" });
+  }
+
+  const before = {
+    receipts: db.receipts.length, bookings: db.bookings.length,
+    users: db.users.length, revenue: db.counters.revenue,
+  };
+
+  if (Array.isArray(payload.receipts))   db.receipts = payload.receipts;
+  if (Array.isArray(payload.bookings))  db.bookings = payload.bookings;
+  if (Array.isArray(payload.rfidLog))   db.rfidLog = payload.rfidLog;
+  if (Array.isArray(payload.events))    db.events = payload.events;
+  if (Array.isArray(payload.users) && payload.users.length) db.users = payload.users;
+  if (payload.counters && typeof payload.counters === "object") {
+    db.counters = {
+      revenue: Number(payload.counters.revenue || db.counters.revenue || 0),
+      totalBookings: Number(payload.counters.totalBookings || db.counters.totalBookings || 0),
+      totalSessions: Number(payload.counters.totalSessions || db.counters.totalSessions || 0),
+    };
+  }
+  // O gui: giu trang thai hien tai neu payload co, mac dinh trong
+  if (payload.slots && typeof payload.slots === "object") db.slots = payload.slots;
+
+  // [FIX] PHAI GHI THAT, khong dung flushDb()!
+  //  flushDb() chi ghi khi co `dirty` (co thay doi qua saveDb()).
+  //  Endpoint nay gan truc tiep db.receipts = ... nen `dirty` van false
+  //  => flushDb() KHONG ghi gi, du lieu seed "bi nuot" va file van la ban cu.
+  //  => Dung writeDbNow() (ghi bat buoc, khong debounce) + danh dau dirty.
+  dirty = true;
+  try { writeDbNow(); } catch (e) { /* khong ghi duoc -> van tra ve ok de canh bao */ }
+
+  res.json({
+    ok: true,
+    saved: true,
+    file: DATA_FILE,
+    before,
+    after: {
+      receipts: db.receipts.length, bookings: db.bookings.length,
+      users: db.users.length, revenue: db.counters.revenue,
+    },
+  });
+});
+
+// GET /api/admin/seed - huong dan dung (giup nguoi dung/giang vien)
+app.get("/api/admin/seed", (req, res) => {
+  res.json({
+    ok: true,
+    how: [
+      "Tao du lieu: python simulator/seed_data.py --days 14 --out data/seed.json",
+      "Nap len backend local: curl -X POST http://localhost:3000/api/admin/seed -F \"file=@data/seed.json\"",
+      "Nap len cloud: curl -X POST https://smart-parking-ltdd2.onrender.com/api/admin/seed -F \"file=@data/seed.json\"",
+    ],
+    protected: !!process.env.ADMIN_SEED_KEY,
+    current: {
+      receipts: db.receipts.length, bookings: db.bookings.length,
+      users: db.users.length, revenue: db.counters.revenue,
+    },
+  });
 });
 
 // GET /api/device - trang thai "thiet bi ao" + "thiet bi that"

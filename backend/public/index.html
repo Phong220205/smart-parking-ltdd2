@@ -188,7 +188,7 @@
             <div class="chart-box chart-box--sm"><canvas id="chartRevenue"></canvas></div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>Doanh thu theo giờ trong ngày</h3></div>
+            <div class="card-head"><h3>Doanh thu theo giờ <span class="head-note">(7 ngày gần nhất)</span></h3></div>
             <div class="chart-box chart-box--sm"><canvas id="chartHour"></canvas></div>
           </div>
         </div>
@@ -249,7 +249,7 @@
 
           <div class="card">
             <div class="card-head"><h3>Danh sách người dùng</h3></div>
-            <div class="table-scroll"><table id="tblUsers"><thead><tr><th>User</th><th>Tên</th><th>Biển số</th><th>Lượt xe</th><th>Chi tiêu</th></tr></thead><tbody></tbody></table></div>
+            <div class="table-scroll"><table id="tblUsers"><thead><tr><th>User</th><th>Tên</th><th>Biển số</th><th>Lượt xe</th><th>Chi tiêu</th><th>Số dư</th></tr></thead><tbody></tbody></table></div>
           </div>
         </div>
       </section>
@@ -606,11 +606,15 @@ function renderCharts(d){
   });
 
   if(window.cH) window.cH.destroy();
+  // [FIX] Bieu do "doanh thu theo gio" dung byHour7 (7 ngay gan nhat) thay vi
+  // byHour (chi hom nay) -> moi ngay chi co vai hoa don thi 24 cot 0 dong,
+  // bieu do ra trong khong co so lieu.
+  const hourData = (d.byHour7 && d.byHour7.some(v=>v>0)) ? d.byHour7 : d.byHour;
   window.cH=new Chart($('chartHour'),{
     type:'line',
-    data:{labels:d.byHour.map((_,i)=>i+':00'),
+    data:{labels:hourData.map((_,i)=>i+':00'),
       datasets:[{
-        label:'Doanh thu theo giờ',data:d.byHour,
+        label:'Doanh thu theo giờ',data:hourData,
         borderColor:C.ok,
         backgroundColor:(ctx)=>{
           const {ctx:c,chartArea}=ctx.chart;
@@ -632,7 +636,7 @@ function renderCharts(d){
         y:{beginAtZero:true,grid:{color:C.grid,drawTicks:false},border:{display:false},
            ticks:{color:C.tick,callback:(v)=>v>=1000?(v/1000)+'k':v,padding:8}},
         x:{grid:{display:false},border:{display:false},
-           ticks:{color:C.tick,padding:6,callback:(v,i)=>i%3===0?d.byHour.map((_,k)=>k+':00')[i]:''}}
+           ticks:{color:C.tick,padding:6,callback:(v,i)=>i%3===0?hourData.map((_,k)=>k+':00')[i]:''}}
       }
     }
   });
@@ -707,8 +711,8 @@ async function loadUsers(){
     if(ur.status===429) return;
     const us=await ur.json();
     $('tblUsers').querySelector('tbody').innerHTML = (us||[]).length? (us||[]).map(u=>
-      `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.name||'')}</td><td>${esc(u.plate||'')}</td><td>${u.sessions||0}</td><td><b class="money">${fmtMoney(u.spent)}</b></td></tr>`).join('')
-      : emptyRow(5,'👤','Chưa có tài khoản','Đăng ký tài khoản đầu tiên ở bên trái.');
+      `<tr><td><b>${esc(u.username)}</b></td><td>${esc(u.name||'')}</td><td>${esc(u.plate||'')}</td><td>${u.sessions||0}</td><td><b class="money">${fmtMoney(u.spent)}</b></td><td class="money money--in">${fmtMoney(u.balance)}</td></tr>`).join('')
+      : emptyRow(6,'👤','Chưa có tài khoản','Đăng ký tài khoản đầu tiên ở bên trái.');
   }catch(e){ log('Lỗi tải người dùng: '+e.message,'err'); }
 }
 
@@ -827,7 +831,9 @@ function connectStream(){
 }
 
 /* ---------------- BOOT ---------------- */
-load(); loadStats(); loadUsers(); connectStream();
+// [FIX] Goi loadHistory() o boot de badge "Lich su" hien so ban ghi ngay,
+// truoc day chi hien "0" mac du DB da co du lieu.
+load(); loadStats(); loadUsers(); loadHistory(); connectStream();
 if(window.Twin){
   Twin.setMy($('myId').value.trim()||'SV01');
   // Xe vua dung o do -> tai lai trang thai THAT tu Backend (khong gia lap)
