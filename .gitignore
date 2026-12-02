@@ -40,3 +40,6 @@ backend/_srv.log
 backend/_srv.err
 
 _sim.*
+
+# ---- Log chay du an (run_project.py) ----
+simulator/_run_cloud.log
