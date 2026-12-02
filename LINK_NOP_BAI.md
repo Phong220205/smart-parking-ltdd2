@@ -151,6 +151,64 @@ python simulator/test_suite.py
 
 ---
 
+## 🛠️ Sửa lỗi "bị giới hạn truy cập" ngày 02/12/2026 (đã deploy + đã kiểm chứng)
+
+> **Triệu chứng:** mở web dashboard → một lúc sau UI đứng yên, bấm nút không ăn,
+> nhìn như bị "Render chặn truy cập". Đôi khi thấy cảnh báo *"Qua gioi han truy cap, thu lai sau"*.
+
+### Nguyên nhân gốc (đã đo thực tế, không phải suy đoán)
+
+**Không phải Render giới hạn** — mà là **chính backend tự chặn**:
+
+```js
+// backend/server.js — rate limiter sliding window theo IP
+const RATE_LIMIT = { windowMs: 60_000, max: 120 };   // ← 120 request/phút / 1 IP
+```
+
+Đo thực tế trên cloud (quét 130 request liên tiếp từ 1 IP):
+```
+200 OK: 79    ← chỉ 61% thành công
+429: 51        ← 39% bị chặn
+```
+
+Nguyên nhân: **web dashboard + App React Native dùng chung 1 IP WiFi**,
+mà dashboard poll liên tục:
+
+| Nguồn | Tần suất cũ | Ghi chú |
+|---|---|---|
+| `load()` mỗi 5s → `/api/status` | 12/phút | |
+| `loadDeviceChip()` trong mỗi `load()` → `/api/device` | 12/phút | **request thừa** — chip gần như không đổi |
+| `loadHistory()` mỗi 8s → 3 endpoint | 22,5/phút | tab Lịch sử |
+| `Twin.syncEvents()` mỗi 8s → `/api/events` | 7,5/phút | tab Digital Twin |
+| `loadStats()` theo event → `/api/stats` | vài/phút | |
+
+⇒ **1 tab Digital Twin ≈ 30–45 req/phút; 2 tab + App ⇒ vượt 120 rất dễ.**
+
+Tệ hơn: khi gặp 429, frontend **bỏ qua im lặng** (`if(r.status===429) return;`)
+→ không có thông báo lỗi ⇒ người dùng tưởng web bị chặn/hỏng.
+
+### Đã sửa (3 thay đổi, commit `125b0f9`)
+
+| # | File | Sửa |
+|---|---|---|
+| 1 | `backend/server.js` | `RATE_LIMIT.max` **120 → 300**/phút (Render free chịu được, vẫn chống spam) |
+| 2 | `backend/public/index.html` | Bỏ `loadDeviceChip()` khỏi `load()` → gọi riêng mỗi **30s** (tiết 12 req/phút)<br>`loadHistory` 8s → **15s**, `limit=100` → **50** (3 endpoint → 12 req/phút)<br>Mọi nơi gặp 429 giờ **hiện toast + ghi log cảnh báo** và tự thử lại sau 5s (không còn im lặng) |
+| 3 | `backend/public/theme.css` | Thêm `.toast--warn` + `.log-row.warn` để cảnh báo hiển thị đúng |
+
+### Kết quả kiểm chứng (đo lại trên cloud sau khi deploy)
+
+```
+Truoc:  200 OK: 79    429: 51     (39% bi chan)
+Sau:    200 OK: 320   429: 0      (100% thanh cong)
+```
+
+Bộ test E2E chạy lại: **49/49 PASS** — không hồi quy.
+
+> 📌 **Nếu GV vẫn thấy giới hạn:** chỉ cần **đóng các tab web cũ** đang mở (mỗi tab là 1 người dùng
+> cùng IP) và chỉ để 1 tab + App. Hoặc tăng `RATE_LIMIT.max` thêm trong `backend/server.js`.
+
+---
+
 ## Sửa lỗi ngày 17/11/2026 (4 lỗi nghiêm trọng)
 
 Khi chạy lại toàn bộ hệ thống trên máy thật, phát hiện 4 lỗi làm **đứt đường kết nối
