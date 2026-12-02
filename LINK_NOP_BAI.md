@@ -1,4 +1,33 @@
-# LINK NỘP BÀI – BÃI ĐỖ XE THÔNG MINH (bản 2.1)
+# LINK NỘP BÀI – BÃI ĐỖ XE THÔNG MINH (bản 2.2)
+
+## 🚀 CÁCH CHẠY ĐỒ ÁN (đã deploy cloud xong)
+
+> **Mỗi lần trình bày chỉ cần 1 thao tác:**
+
+### Bước 1 — Chạy (double-click `CHAY_DU_AN.bat` trong thư mục dự án)
+
+```
+[4/4] Khoi dong simulator (thiet bi that) ket noi cloud...
+  [SIM] Connected + subscribed ({'session present': 0})
+```
+
+> Hoặc gõ trong terminal: `python run_project.py`
+> (tương đương: `python simulator/parking_simulator.py --mode quiet --ws wss://smart-parking-ltdd2.onrender.com/mqtt --user esp32 --password esp32123`)
+
+### Bước 2 — Mở web dashboard
+**https://smart-parking-ltdd2.onrender.com**
+
+### Bước 3 — App React Native (làm 1 lần, App tự nhớ)
+Tab **⚙️ Cài đặt kết nối** → dán `https://smart-parking-ltdd2.onrender.com` → chế độ **🌐 Qua Backend** → **Kết nối**
+
+### Bước 4 — Bấm nút trên web → App hiện ngay trạng thái ô đỗ
+
+> ⚠️ **Giữ cửa sổ đen mở suốt buổi trình bày** — đóng nó = simulator dừng.
+> Kiểm tra nhanh: `python run_project.py --check` → `Thiet bi that online : True`
+
+📄 **Hướng dẫn đầy đủ + xử lý 4 tình huống thường gặp: `docs/CACH_CHAY_DU_AN.md`**
+
+---
 
 ## ⚠️ VIỆC PHẢI LÀM ĐỂ DỮ LIỆU KHÔNG BỊ MẤT (Render free)
 
