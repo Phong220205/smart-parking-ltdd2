@@ -462,7 +462,14 @@ if (STORAGE.onRender && !STORAGE.persistent) {
 const now = () => Date.now();
 
 // ---- Rate limiter don gian (sliding window theo IP) ----
-const RATE_LIMIT = { windowMs: 60_000, max: 120 };
+// [FIX] Nguong 120 req/phut qua thap: 1 tab Dashboard Digital Twin + 1 tab Lich su
+//   + App React Native (cung IP wifi) deu dung chung 1 IP -> vượt nganh ngay,
+//   Web tra ve 429 "Qua gioi han truy cap" va UI im lang bo qua (khong bao loi)
+//   => GV nhin vao thay web nhu "bi chan truy cap".
+//   Da do thuc te: 79 request OK / 51 request bi 429 trong 1 lan quet.
+//   Nang len 300/phut: Render free van chiu duoc, van chong spam hieu qua.
+//   Dong thoi frontend da giam request thua (xem backend/public/index.html).
+const RATE_LIMIT = { windowMs: 60_000, max: 300 };
 const rateBuckets = new Map();
 function rateLimit(req, res, next) {
   const ip = req.ip || req.socket?.remoteAddress || "unknown";

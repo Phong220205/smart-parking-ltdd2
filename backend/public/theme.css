@@ -719,6 +719,8 @@ tbody tr.row-new{animation:rowIn var(--dur-slow) var(--ease)}
 .log-time{color:var(--accent);font-weight:700;flex:0 0 auto}
 .log-row.err{color:var(--danger)}
 .log-row.ok{color:var(--ok)}
+/* [FIX] Canh bao vuot gioi han truy cap (HTTP 429) */
+.log-row.warn{color:var(--warn)}
 @keyframes slideIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:none}}
 
 /* =================== FOOTER =================== */
@@ -751,6 +753,8 @@ tbody tr.row-new{animation:rowIn var(--dur-slow) var(--ease)}
 .toast i{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:0 0 7px}
 .toast--ok i{background:var(--ok)}
 .toast--err i{background:var(--danger)}
+/* [FIX] Canh bao vuot gioi han truy cap (HTTP 429) */
+.toast--warn i{background:var(--warn)}
 @keyframes toastIn{
   from{opacity:0;transform:translateX(28px) scale(.94)}
   to{opacity:1;transform:none}

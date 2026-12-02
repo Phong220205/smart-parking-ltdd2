@@ -357,6 +357,20 @@ function log(m,kind){
 }
 function clearLog(){ $('log').innerHTML=''; }
 
+// [FIX] Thong bao khi gap 429 (vuot gioi han truy cap backend).
+//   Truoc day moi noi dung 429 deu bi `return` im lang -> man hinh dung yen,
+//   GV tuong web "bi chan truy cap" ma khong biet nguyen nhan.
+//   Gio hien ro: co canh bao + ghi log he thong + tu thu lai sau 5s.
+let RATE_LIMIT_WARNED = false;
+function showRateLimit(){
+  if(!RATE_LIMIT_WARNED){
+    RATE_LIMIT_WARNED = true;
+    toast('Đang tải quá nhiều — tạm dừng vài giây rồi tự thử lại','warn');
+    log('⚠ Vượt giới hạn truy cập (429) — tự thử lại sau 5s','warn');
+    setTimeout(()=>{ RATE_LIMIT_WARNED = false; }, 5000);
+  }
+}
+
 /* ---------------- TAB / SIDEBAR ---------------- */
 const PAGE_META = {
   parking:  ['Digital Twin · Bãi đỗ xe', 'Quan sát toàn bộ bãi theo thời gian thực'],
@@ -465,7 +479,11 @@ let DEVICE_CHIP_CACHE='';
 async function loadDeviceChip(){
   const el=$('deviceChip'); if(!el) return;
   try{
-    const r=await fetch(base+'/api/device'); const d=await r.json();
+    const r=await fetch(base+'/api/device');
+    // [FIX] 429 -> thong bao cho nguoi dung biet, thay vi im lang bo qua
+    //   (truoc day UI dung yen -> GV tuong web "bi chan truy cap").
+    if(r.status===429){ showRateLimit(); return; }
+    const d=await r.json();
     let txt='Thiết bị: —', cls='chip chip-ghost';
     if(d.real && d.real.online && d.real.lastSeenSecAgo!==null && d.real.lastSeenSecAgo<90){
       txt = 'ESP32 ('+d.real.lastSeenSecAgo+'s)'; cls='chip chip-on';
@@ -482,13 +500,19 @@ async function load(){
   base=apiBase();
   try{
     const r=await fetch(base+'/api/status');
+    // [FIX] 429 -> hien canh bao + thu lai sau 5s thay vi nem loi (UI dung yen).
+    if(r.status===429){ showRateLimit(); setTimeout(load,5000); return; }
     if(!r.ok){ const e=new Error('HTTP '+r.status); e.status=r.status; throw e; }
     const d=await r.json();
     $('conn').className='chip '+(d.online?'chip-on':'chip-off');
     $('conn').querySelector('span').textContent=d.online?'Broker ONLINE':'Broker OFFLINE';
     $('mqtt').className='chip '+(d.online?'chip-on':'chip-off');
     $('mqtt').textContent='Backend: '+(d.online?'đang kết nối':'mất kết nối');
-    loadDeviceChip();
+    // [FIX] KHONG goi loadDeviceChip() o day nua.
+    //   Truoc day moi vong load() (5s) lai ban them 1 request /api/device
+    //   -> 12 request/phut chi rieng cho 1 thong tin chip hien thi.
+    //   /api/device gan nhu khong doi giua 2 lan -> goi rieng moi 30s la du.
+    //   (xem setInterval rieng ben duoi)
 
     const ids=Object.keys(d.slots||{});
     const free=ids.filter(k=>!d.slots[k].occupied).length;
@@ -555,7 +579,9 @@ async function load(){
 async function loadStats(){
   try{
     const r=await fetch(base+'/api/stats');
-    if(!r.ok){ if(r.status===429) return; throw new Error('HTTP '+r.status); }
+    // [FIX] 429 -> canh bao cho nguoi dung thay vi im lang.
+    if(r.status===429){ showRateLimit(); return; }
+    if(!r.ok){ throw new Error('HTTP '+r.status); }
     const d=await r.json();
     $('kRev').textContent  = fmtMoney(d.totalRevenue ?? 0);
     $('kSess').textContent = d.totalSessions ?? 0;
@@ -681,20 +707,23 @@ function emptyRow(cols,ico,title,sub){
 async function loadHistory(){
   try{
     const rr=await fetch(base+'/api/receipts?limit=100');
-    if(rr.status===429) return;                  // rate limit -> thu lai vong sau
+    // [FIX] 429 -> canh bao + dung tai day, KHONG goi tiep 2 endpoint con lai
+    //   (truoc day van goi /api/bookings + /api/rfid du da bi 429 ->
+    //    1 vong loadHistory "dot" 3 request, ton tai nhanh het nganh).
+    if(rr.status===429){ showRateLimit(); return; }
     const rec=await rr.json();
     $('tblReceipts').querySelector('tbody').innerHTML = (rec||[]).length? (rec||[]).map(x=>
       `<tr><td><b>${esc(x.slot||'')}</b></td><td>${esc(x.user||'')}</td><td>${x.minutes||0} phút</td><td><b class="money">${fmtMoney(x.fee)}</b></td><td class="dim">${fmtTime(x.ts)}</td></tr>`).join('')
       : emptyRow(5,'🧾','Chưa có hóa đơn nào','Dữ liệu sẽ hiện khi có phiên xe kết thúc.');
 
-    const br=await fetch(base+'/api/bookings?limit=100');
+    const br=await fetch(base+'/api/bookings?limit=50');
     const bk=br.ok? await br.json() : [];
     $('tblBookings').querySelector('tbody').innerHTML = (bk||[]).length? (bk||[]).map(x=>
       `<tr><td><b>${esc(x.slot||'')}</b></td><td>${esc(x.user||'')}</td><td>${esc(x.action||'')}${x.msg?' <span class="muted">('+esc(x.msg)+')</span>':''}</td>
        <td><span class="tag ${x.ok?'tag-ok':'tag-no'}">${x.ok?'OK':'LỖI'}</span></td><td class="dim">${fmtTime(x.ts)}</td></tr>`).join('')
       : emptyRow(5,'🗂️','Chưa có lịch sử đặt chỗ','Thao tác đặt chỗ sẽ được ghi lại tại đây.');
 
-    const rfRes=await fetch(base+'/api/rfid');
+    const rfRes=await fetch(base+'/api/rfid?limit=50');
     const rf=rfRes.ok? await rfRes.json() : [];
     $('tblRfid').querySelector('tbody').innerHTML = (rf||[]).length? (rf||[]).map(x=>
       `<tr><td>${esc(x.card||'')}</td><td>${esc(x.slot||'-')}</td><td>${esc(x.event||'')}</td><td>${esc(x.user||'')}</td><td class="dim">${fmtTime(x.ts)}</td></tr>`).join('')
@@ -858,7 +887,12 @@ if(window.Twin){
   },400);
 }
 setInterval(load,5000);
-setInterval(()=>{ if($('tab-history').classList.contains('act')) loadHistory(); },8000);
+// [FIX] /api/device (chip "Thiet bi") goi rieng moi 30s thay vi ban trong load() 5s.
+//   Chip chi hien "ESP32 (Xs)" -> du 30s de cap nhat, tiet 12 request/phut.
+setInterval(loadDeviceChip,30000);
+// [FIX] loadHistory goi 3 endpoint (/api/receipts + /api/bookings + /api/rfid).
+//   8s -> 22.5 request/phut, mau thu vien cho rate limit. Giam len 15s -> 12 request/phut.
+setInterval(()=>{ if($('tab-history').classList.contains('act')) loadHistory(); },15000);
 </script>
 </body>
 </html>
